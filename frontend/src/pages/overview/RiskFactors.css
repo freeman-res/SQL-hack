@@ -1,0 +1,67 @@
+.risk-factors {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid #e9ece4;
+}
+
+.risk-factors__summary {
+  width: fit-content;
+  color: #4d653d;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.risk-factors__summary:focus-visible {
+  outline: 2px solid #6a8651;
+  outline-offset: 5px;
+  border-radius: 3px;
+}
+
+.risk-factors__list {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risk-factors__item {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f5f7f1;
+}
+
+.risk-factors__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.risk-factors__values {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 14px 0 0;
+}
+
+.risk-factors__values dt {
+  margin-bottom: 5px;
+  color: #657060;
+  font-size: 12px;
+}
+
+.risk-factors__values dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.risk-factors__reason,
+.risk-factors__empty {
+  margin: 12px 0 0;
+  color: #657060;
+  font-size: 13px;
+  line-height: 1.6;
+}

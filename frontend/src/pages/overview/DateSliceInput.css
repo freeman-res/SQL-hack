@@ -1,0 +1,61 @@
+.date-slice {
+  display: grid;
+  gap: 8px;
+}
+
+.date-slice__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.date-slice__row label {
+  color: #657060;
+  font-size: 14px;
+}
+
+.date-slice__row input {
+  width: 145px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #293628;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-slice__row button {
+  padding: 10px 14px;
+  border: 1px solid #bccbb1;
+  border-radius: 10px;
+  background: #edf3e6;
+  color: #4d653d;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.date-slice__row button:hover {
+  background: #e1ead8;
+}
+
+.date-slice__row input:focus-visible,
+.date-slice__row button:focus-visible {
+  outline: 2px solid #6a8651;
+  outline-offset: 3px;
+}
+
+.date-slice__row input[aria-invalid="true"] {
+  border-color: #a76045;
+}
+
+.date-slice__error {
+  margin: 0;
+  color: #864b35;
+  font-size: 13px;
+  line-height: 1.5;
+}

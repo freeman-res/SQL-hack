@@ -1,75 +1,72 @@
-# React + TypeScript + Vite
+# AgroDrone Intelligence — frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Интерфейс приложения для просмотра данных о полях, полётах, рисках и поручениях.
+Это промежуточная версия проекта команды AgroDrone Intelligence.
 
-Currently, two official plugins are available:
+## Стек
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React и TypeScript;
+- Vite для разработки и сборки;
+- CSS для оформления;
+- ESLint для проверки кода.
 
-## React Compiler
+Навигация сейчас реализована с помощью состояния React, график NDVI — с помощью
+SVG. React Router, TanStack Query и Recharts пока не установлены.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Установка и запуск
 
-## Expanding the ESLint configuration
+Нужен Node.js с npm. В терминале из папки репозитория:
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+cd frontend
+npm ci
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+Откройте адрес, который выведет Vite, обычно `http://localhost:5173/`.
+Оставьте терминал работающим на время разработки. Если PowerShell в Windows
+блокирует `npm.ps1`, используйте `npm.cmd ci` и `npm.cmd run dev`.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+Проверки проекта:
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
+```bash
+npm run build
+npm run lint
 ```
+
+## Демонстрационный просмотр
+
+При запуске через `npm run dev` на странице входа доступна кнопка
+демонстрационного просмотра. Она открывает интерфейс без backend, используя
+учебные ответы из `src/mocks/api_responses_v1.json`. Доступна демонстрационная
+дата среза `2026-08-31`; набор примеров ограничен. Для некоторых полей примеров
+истории может не быть. Preview доступен только в режиме разработки, а не в
+production-сборке.
+
+## Подключение HTTP API
+
+Для настоящего входа нужен отдельно запущенный совместимый backend. По умолчанию
+frontend обращается к `http://127.0.0.1:8000/api/v1`. Для другого адреса можно
+создать `frontend/.env.local` по примеру `.env.example` и изменить
+`VITE_API_BASE_URL`, затем перезапустить Vite.
+
+Адрес должен включать префикс `/api/v1`. При входе приложение отправляет логин
+и пароль на backend и передаёт полученный Bearer-токен в защищённых запросах.
+Учётные данные и параметры запуска backend уточняйте у команды. Разные адреса
+frontend и backend могут потребовать настройки CORS на стороне backend.
+
+**Не помещайте пароли, токены и другие секреты в `.env.example` или переменные
+`VITE_*`: они могут попасть в код, доступный браузеру.** Локальные `.env`-файлы
+не нужно публиковать.
+
+## Состояние экранов
+
+- **Обзор:** сводка, риски и рекомендации.
+- **Поля:** список, карточка выбранного поля, история NDVI и события.
+- **Мероприятия:** просмотр списка поручений с постраничной навигацией.
+- Остальные разделы и подразделы пока содержат заглушки. Создание и изменение
+  поручений ещё не реализованы.
+
+Рекомендации и риски могут отображаться не полностью при большом количестве
+записей. Текущая версия подготовлена к интеграционному тестированию, но
+**интеграция с работающим backend и PostgreSQL ещё не проверена**.

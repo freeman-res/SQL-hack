@@ -1,42 +1,65 @@
-/* Общий каркас: меню слева, рабочая область справа */
+/* Общий каркас */
 .app-layout {
   display: flex;
   min-height: 100vh;
-  background-color: #f2f6f2;
+  background-color: var(--color-background);
 }
 
 /* Боковое меню */
 .sidebar {
-  flex: 0 0 256px;
+  flex: 0 0 248px;
   padding: 24px 16px;
-  background-color: #142d23;
-  color: #ffffff;
+  background-color: var(--color-sidebar);
+  color: var(--color-surface);
 }
 
 .sidebar__brand {
   margin-bottom: 32px;
   padding: 0 8px;
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.3;
 }
 
-/* Вертикальный список разделов */
+/* Группы меню */
 .sidebar__nav {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 24px;
 }
 
-/* Кнопки меню */
+.sidebar__group-title {
+  margin: 0 0 8px;
+  padding: 0 12px;
+  color: var(--color-accent);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sidebar__links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Кнопки разделов */
 .sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
-  min-height: 48px;
-  padding: 8px 16px;
+  min-height: 44px;
+  padding: 8px 12px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background-color: transparent;
-  color: #dce8e0;
+  color: var(--color-sidebar-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
   text-align: left;
   cursor: pointer;
   transition:
@@ -44,20 +67,25 @@
     color 150ms ease;
 }
 
+.sidebar__icon {
+  flex-shrink: 0;
+}
+
 .sidebar__link:hover {
-  background-color: #214333;
-  color: #ffffff;
+  background-color: var(--color-sidebar-hover);
+  color: var(--color-surface);
 }
 
 .sidebar__link--active,
 .sidebar__link--active:hover {
-  background-color: #176448;
-  color: #ffffff;
+  background-color: var(--color-primary);
+  color: var(--color-surface);
   font-weight: 600;
 }
 
 .sidebar__link:focus-visible {
-  outline-color: #ffffff;
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 /* Правая часть приложения */
@@ -68,29 +96,57 @@
   flex-direction: column;
 }
 
-/* Верхняя панель */
+/* Контекстная верхняя панель */
 .header {
-  padding: 24px;
-  border-bottom: 1px solid #dce5dc;
-  background-color: #ffffff;
+  padding: 16px 24px 0;
+  border-bottom: 1px solid var(--color-border);
+  background-color: var(--color-surface);
 }
 
-.header__info {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.header__subtitle {
-  color: #617368;
+.header__context {
+  margin: 0 0 16px;
+  color: var(--color-text-muted);
   font-size: 14px;
 }
 
-.header__title {
-  font-size: 28px;
-  font-weight: 700;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
+/* Навигация по подразделам */
+.header__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.header__tab {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background-color: transparent;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+  transition:
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.header__tab:hover {
+  background-color: var(--color-background);
+  color: var(--color-primary);
+}
+
+.header__tab--active,
+.header__tab--active:hover {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.header__tab:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -4px;
 }
 
 /* Основная область */
@@ -99,14 +155,66 @@
   padding: 24px;
 }
 
-/* Пустая карточка выбранного раздела */
+.page-content__title {
+  margin: 0 0 16px;
+  color: var(--color-text);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* Заглушка содержимого */
 .page-placeholder {
   padding: 24px;
-  border: 1px solid #dce5dc;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
-  background-color: #ffffff;
+  background-color: var(--color-surface);
 }
 
 .page-placeholder__text {
-  color: #617368;
+  color: var(--color-text-muted);
+}
+
+/* Учитываем настройку уменьшения анимации */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar__link,
+  .header__tab {
+    transition: none;
+  }
+}
+
+.preview-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border: 1px solid #d6e1cb;
+  border-radius: 12px;
+  background: #edf3e6;
+  color: #4d653d;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.preview-notice button {
+  padding: 6px 10px;
+  border: 1px solid #bccbb1;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.preview-notice button:hover {
+  background: #e1ead8;
+}
+
+.preview-notice button:focus-visible {
+  outline: 2px solid #6a8651;
+  outline-offset: 3px;
 }
