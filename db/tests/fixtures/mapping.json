@@ -1,0 +1,108 @@
+{
+  "source_label": "SYNTHETIC TEST DATA — NOT ORIGINAL ARCHIVE",
+  "columns": {
+    "flights": {
+      "code": "code",
+      "field_name": "field_name",
+      "farm_name": "farm_name",
+      "field_code": "field_code",
+      "crop_name": "crop_name",
+      "field_area_ha": "field_area_ha",
+      "drone_code": "drone_code",
+      "drone_name": "drone_name",
+      "pilot_name": "pilot_name",
+      "started_at": "started_at",
+      "status": "status",
+      "ended_at": "ended_at",
+      "route_code": "route_code",
+      "shift": "shift",
+      "report_code": "report_code",
+      "dispatcher_note": "dispatcher_note",
+      "reported_image_count": "reported_image_count"
+    },
+    "observations": {
+      "flight_code": "flight_code",
+      "file_path": "file_path",
+      "captured_at": "captured_at",
+      "fragment_code": "fragment_code",
+      "quality": "quality",
+      "issue_name": "issue_name",
+      "control_priority": "control_priority",
+      "archive_folder": "archive_folder",
+      "area_ha": "area_ha",
+      "ndvi": "ndvi",
+      "field_name": "field_name",
+      "farm_name": "farm_name",
+      "pilot_name": "pilot_name"
+    },
+    "tasks": {
+      "code": "code",
+      "field_name": "field_name",
+      "farm_name": "farm_name",
+      "author_name": "author_name",
+      "action": "action",
+      "priority": "priority",
+      "created_at": "created_at",
+      "due_date": "due_date",
+      "status": "status",
+      "flight_code": "flight_code",
+      "file_path": "file_path",
+      "fragment_code": "fragment_code",
+      "issue_name": "issue_name",
+      "closed_on": "closed_on",
+      "result": "result"
+    },
+    "inspections": {
+      "code": "code",
+      "field_name": "field_name",
+      "farm_name": "farm_name",
+      "agronomist_name": "agronomist_name",
+      "inspected_on": "inspected_on",
+      "flight_code": "flight_code",
+      "growth_stage": "growth_stage",
+      "moisture_pct": "moisture_pct",
+      "assessment": "assessment",
+      "recommendation": "recommendation"
+    }
+  },
+  "normal_labels": [
+    "Normal"
+  ],
+  "issue_types": {
+    "Test issue 1": "test_1",
+    "Test issue 2": "test_2",
+    "Test issue 3": "test_3",
+    "Test issue 4": "test_4",
+    "Test issue 5": "test_5"
+  },
+  "date_formats": [
+    "%Y-%m-%d"
+  ],
+  "values": {
+    "flight_status": {
+      "completed": "completed",
+      "cancelled": "cancelled"
+    },
+    "task_status": {
+      "assigned": "assigned",
+      "in_progress": "in_progress",
+      "closed": "closed",
+      "cancelled": "cancelled"
+    },
+    "quality": {
+      "usable": "usable",
+      "cloudy": "cloudy",
+      "retake": "retake"
+    },
+    "control_priority": {
+      "none": "none",
+      "check": "check",
+      "urgent": "urgent",
+      "resurvey": "resurvey"
+    },
+    "priority": {
+      "normal": "normal",
+      "high": "high"
+    }
+  }
+}

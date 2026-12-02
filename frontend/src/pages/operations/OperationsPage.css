@@ -1,0 +1,26 @@
+.ops-page { display: grid; gap: 18px; }
+.ops-panel { background: var(--color-surface, white); border: 1px solid var(--color-border, #dce1dc); border-radius: 12px; padding: 22px; margin: 16px 0; min-width: 0; }
+.ops-panel h2, .ops-panel h3 { margin-top: 0; }
+.ops-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 16px 0; }
+.ops-panel label { display: grid; gap: 6px; font-size: 14px; }
+.ops-panel select, .ops-panel input, .ops-panel textarea { min-height: 42px; max-width: 100%; padding: 9px; border: 1px solid #aeb8ac; border-radius: 6px; background: white; color: #23332b; font: inherit; }
+.ops-panel select[multiple] { min-height: 130px; }
+.ops-panel button, .ops-primary { min-height: 42px; padding: 9px 16px; border-radius: 6px; border: 1px solid #768970; background: #edf3e6; color: #23332b; font: inherit; cursor: pointer; }
+.ops-primary { background: #345b43; color: white; justify-self: start; }
+.ops-panel button:disabled { opacity: .5; cursor: default; }
+.ops-panel button:focus-visible, .ops-panel input:focus-visible, .ops-panel select:focus-visible, .ops-panel textarea:focus-visible { outline: 3px solid #64997a; outline-offset: 2px; }
+.ops-table-scroll { overflow: auto; }
+.ops-panel table { width: 100%; min-width: 850px; border-collapse: collapse; text-align: left; font-size: 14px; }
+.ops-panel th, .ops-panel td { padding: 12px; border-bottom: 1px solid #e1e6df; vertical-align: top; overflow-wrap: anywhere; min-width: 100px; }
+.ops-panel caption { text-align: left; padding: 8px; color: #566552; }
+.ops-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px; padding: 0; border: 0; }
+.ops-form textarea { min-height: 100px; resize: vertical; }
+.ops-form small { color: #52614e; }
+.ops-panel [role=alert] { color: #8c241b; background: #fff3ef; padding: 12px; overflow-wrap: anywhere; }
+.ops-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
+.ops-details dt { font-size: 13px; color: #52614e; }
+.ops-details dd { margin: 5px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ops-issue { padding: 14px 0; border-top: 1px solid #dce1dc; overflow-wrap: anywhere; }
+.ops-issue button { margin-right: 10px; }
+.ops-notice { padding: 12px; background: #e4f2e7; color: #234b30; border-radius: 6px; }
+@media (max-width: 760px) { .ops-panel { padding: 14px; } }

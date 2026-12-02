@@ -1,0 +1,3 @@
+﻿code;field_name;farm_name;agronomist_name;inspected_on;flight_code;growth_stage;moisture_pct;assessment;recommendation
+TEST-I1;Test field 1;Test farm 1;Test agronomist 1;2026-08-10;TEST-F1;Synthetic stage;42.50;Synthetic assessment;Synthetic recommendation
+TEST-I2;Test field 2;Test farm 2;Test agronomist 2;2026-08-10;—;Synthetic stage;42.50;Synthetic assessment;Synthetic recommendation

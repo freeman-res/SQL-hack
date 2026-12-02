@@ -1,0 +1,52 @@
+test_01_counts (__main__.DatabaseTests.test_01_counts) ... ok
+test_02_view_cardinality_and_fragment_quality (__main__.DatabaseTests.test_02_view_cardinality_and_fragment_quality) ... ok
+test_03_ndvi_range (__main__.DatabaseTests.test_03_ndvi_range) ... ok
+test_04_duplicate_image (__main__.DatabaseTests.test_04_duplicate_image) ... ok
+test_05_duplicate_fragment (__main__.DatabaseTests.test_05_duplicate_fragment) ... ok
+test_06_missing_fk (__main__.DatabaseTests.test_06_missing_fk) ... ok
+test_07_flight_time (__main__.DatabaseTests.test_07_flight_time) ... ok
+test_08_cancelled_images (__main__.DatabaseTests.test_08_cancelled_images) ... ok
+test_09_cancel_flight_with_images (__main__.DatabaseTests.test_09_cancel_flight_with_images) ... ok
+test_10_inspection_moisture (__main__.DatabaseTests.test_10_inspection_moisture) ... ok
+test_11_inspection_field_insert_update (__main__.DatabaseTests.test_11_inspection_field_insert_update) ... ok
+test_12_task_wrong_field_atomic (__main__.DatabaseTests.test_12_task_wrong_field_atomic) ... ok
+test_13_immutable_links (__main__.DatabaseTests.test_13_immutable_links) ... ok
+test_14_invalid_transition (__main__.DatabaseTests.test_14_invalid_transition) ... ok
+test_15_close_requires_result (__main__.DatabaseTests.test_15_close_requires_result) ... ok
+test_16_lifecycle_history_audit (__main__.DatabaseTests.test_16_lifecycle_history_audit) ... ok
+test_17_terminal_status (__main__.DatabaseTests.test_17_terminal_status) ... ok
+test_18_no_fake_import_history (__main__.DatabaseTests.test_18_no_fake_import_history) ... ok
+test_19_operator_permissions_real_login (__main__.DatabaseTests.test_19_operator_permissions_real_login) ... ok
+test_20_operator_valid_write (__main__.DatabaseTests.test_20_operator_valid_write) ... ok
+test_21_engineer_permissions (__main__.DatabaseTests.test_21_engineer_permissions) ... ok
+test_22_no_direct_history_tampering (__main__.DatabaseTests.test_22_no_direct_history_tampering) ... ok
+test_23_repeat_import (__main__.DatabaseTests.test_23_repeat_import) ... ok
+test_24_failed_import_rolls_back_and_journals (__main__.DatabaseTests.test_24_failed_import_rolls_back_and_journals) ... ok
+test_25_conflicting_data_never_overwrites (__main__.DatabaseTests.test_25_conflicting_data_never_overwrites) ... ok
+test_26_changed_normal_conclusion_rejected (__main__.DatabaseTests.test_26_changed_normal_conclusion_rejected) ... ok
+test_27_unknown_enum_rejected (__main__.DatabaseTests.test_27_unknown_enum_rejected) ... ok
+test_28_duplicate_source_rejected (__main__.DatabaseTests.test_28_duplicate_source_rejected) ... ok
+test_29_missing_mapping_rejected (__main__.DatabaseTests.test_29_missing_mapping_rejected) ... ok
+test_30_resolve_separate_from_task (__main__.DatabaseTests.test_30_resolve_separate_from_task) ... ok
+test_31_due_date_utc (__main__.DatabaseTests.test_31_due_date_utc) ... ok
+test_32_restrict_delete (__main__.DatabaseTests.test_32_restrict_delete) ... ok
+test_33_no_public_function_execute (__main__.DatabaseTests.test_33_no_public_function_execute) ... ok
+test_34_reapply_migrations (__main__.DatabaseTests.test_34_reapply_migrations) ... ok
+test_35_no_issues_duplicates (__main__.DatabaseTests.test_35_no_issues_duplicates) ... ok
+test_36_task_issue_update_validated (__main__.DatabaseTests.test_36_task_issue_update_validated) ... ok
+test_37_close_date_required (__main__.DatabaseTests.test_37_close_date_required) ... ok
+test_38_no_forged_import (__main__.DatabaseTests.test_38_no_forged_import) ... ok
+test_39_concurrent_image_and_cancel (__main__.DatabaseTests.test_39_concurrent_image_and_cancel) ... ok
+test_40_ndvi_rounding_does_not_hide_invalid_source (__main__.DatabaseTests.test_40_ndvi_rounding_does_not_hide_invalid_source) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 3.863s
+
+OK
+Applied schema/001_tables.sql
+Applied schema/002_rules.sql
+Applied schema/003_operations.sql
+Applied schema/004_indexes.sql
+Applied schema/005_api_integration.sql
+Applied views/001_context.sql
+Applied roles/001_grants.sql

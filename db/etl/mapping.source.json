@@ -1,0 +1,103 @@
+{
+  "source_label": "agrodrone-data.zip / four original CSV, UTC according to organizer README",
+  "columns": {
+    "flights": {
+      "code": "Код вылета для сопоставления документов",
+      "field_name": null,
+      "farm_name": "Подразделение хозяйства",
+      "field_code": null,
+      "crop_name": "Культура на участке",
+      "field_area_ha": "Площадь обследуемого поля, га",
+      "drone_code": null,
+      "drone_name": null,
+      "pilot_name": "Пилот в журнале",
+      "started_at": "Начало по UTC",
+      "status": "Итог диспетчеризации",
+      "ended_at": "Окончание по UTC",
+      "route_code": "Маршрут в задании",
+      "shift": "Сменный экипаж",
+      "report_code": "Вахтенный лист",
+      "dispatcher_note": "Заметка дежурного",
+      "reported_image_count": "Кадров в папке"
+    },
+    "observations": {
+      "flight_code": "Код вылета по рапорту",
+      "file_path": "Загруженный файл кадра",
+      "captured_at": "Время кадра (UTC)",
+      "fragment_code": "Участок на изображении",
+      "quality": "Качество снимка",
+      "issue_name": "Предварительный вывод обработки",
+      "control_priority": "Приоритет контрольного действия",
+      "archive_folder": "Папка материалов из архива",
+      "area_ha": "Оцененная площадь фрагмента, га",
+      "ndvi": "NDVI, расчетное значение",
+      "field_name": null,
+      "farm_name": "Хозяйство в карточке обследования",
+      "pilot_name": "Ответственный за вылет"
+    },
+    "tasks": {
+      "code": "Номер поручения отдела",
+      "field_name": null,
+      "farm_name": null,
+      "author_name": "Кто поставил задачу",
+      "action": "Указание полевому подразделению",
+      "priority": "Уровень срочности",
+      "created_at": "Зарегистрировано (UTC)",
+      "due_date": "Плановая дата",
+      "status": "Отметка о ходе",
+      "flight_code": "Основание (рейс)",
+      "file_path": "Основание (файл)",
+      "fragment_code": "Основание (контур кадра)",
+      "issue_name": "Что обнаружено при дешифровке",
+      "closed_on": "Дата закрытия",
+      "result": "Итог или причина переноса"
+    },
+    "inspections": {
+      "code": "Акт агрономического обхода",
+      "field_name": null,
+      "farm_name": "Отделение / хозяйство",
+      "agronomist_name": "Агроном на выезде",
+      "inspected_on": "Дата выезда",
+      "flight_code": "Номер воздушного обследования (если упомянут)",
+      "growth_stage": "Фаза роста, по оценке инспектора",
+      "moisture_pct": "Влажность верхнего слоя почвы, %",
+      "assessment": "Внешняя оценка состояния",
+      "recommendation": "Рекомендация по акту"
+    }
+  },
+  "derived": {
+    "flights": {
+      "field_code": {"column": "Участок по рапорту", "pattern": "([^/]+) / (.+)", "group": 1},
+      "field_name": {"column": "Участок по рапорту", "pattern": "([^/]+) / (.+)", "group": 2},
+      "drone_code": {"column": "Бортовая маркировка", "pattern": "([^/]+) / (.+)", "group": 1},
+      "drone_name": {"column": "Бортовая маркировка", "pattern": "([^/]+) / (.+)", "group": 2}
+    },
+    "observations": {
+      "field_name": {"column": "Участок в карточке", "pattern": "([^/]+) / (.+)", "group": 2}
+    },
+    "tasks": {
+      "field_name": {"column": "Поле, указанное в поручении", "pattern": "([^/]+) / (.+)", "group": 2}
+    },
+    "inspections": {
+      "field_name": {"column": "Контур, указанный инспектором", "pattern": "([^/]+) / (.+)", "group": 2}
+    }
+  },
+  "normal_labels": ["визуальных аномалий не отмечено"],
+  "issue_types": {
+    "неоднородность растительности": "vegetation_heterogeneity",
+    "вероятный водный стресс": "water_stress",
+    "подозрение на поражение листьев": "leaf_damage",
+    "очаг деградации покрова": "cover_degradation",
+    "локальное полегание": "local_lodging"
+  },
+  "values": {
+    "flight_status": {"вылет выполнен": "completed", "вылет отменён": "cancelled"},
+    "task_status": {"назначено": "assigned", "выполняется": "in_progress", "закрыто": "closed", "отменено": "cancelled"},
+    "quality": {"пригоден для анализа": "usable", "частичная облачность": "cloudy", "смазан / пересъёмка": "retake"},
+    "control_priority": {"не требует действий": "none", "проверить при обходе": "check", "срочно": "urgent", "повторить обследование": "resurvey"},
+    "priority": {"обычный": "normal", "высокий": "high"}
+  },
+  "date_formats": ["%Y-%m-%d"],
+  "timestamp_formats": ["%Y-%m-%d %H:%M:%S"],
+  "naive_timestamp_timezone": "UTC"
+}

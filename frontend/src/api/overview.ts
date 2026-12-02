@@ -22,9 +22,12 @@ export function getRecommendations(
   api: ProtectedApi,
   asOf: string = DEFAULT_AS_OF,
   signal?: AbortSignal,
+  offset = 0,
 ): Promise<RecommendationsResponse | null> {
   const params = new URLSearchParams({
     as_of: asOf,
+    limit: "20",
+    offset: String(offset),
   });
 
   return api.get<RecommendationsResponse | null>(

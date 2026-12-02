@@ -35,6 +35,10 @@ function getRiskLabel(level: string): string {
       return "Высокий";
     case "low":
       return "Низкий";
+    case "medium":
+      return "Средний";
+    case "unknown":
+      return "Недостаточно данных";
     default:
       return level;
   }

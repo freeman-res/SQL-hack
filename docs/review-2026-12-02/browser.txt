@@ -1,0 +1,8 @@
+npm notice run frontend@0.0.0 test:ui
+npm notice run node scripts/check-ui.cjs
+PASS real PostgreSQL login and dashboard
+PASS all recommendation pages, total=688
+PASS date validation, empty slice and pagination reset
+PASS fields, details, NDVI and timeline navigation
+PASS tasks pagination and logout
+PASS no JavaScript page errors

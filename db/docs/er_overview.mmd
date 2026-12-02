@@ -1,0 +1,20 @@
+erDiagram
+    farms ||--o{ fields : owns
+    crops ||--o{ fields : grows
+    fields ||--o{ flights : surveyed
+    drones ||--o{ flights : performs
+    pilots ||--o{ flights : pilots
+    flights ||--o{ image_records : captures
+    image_records ||--o{ observations : fragments
+    observations ||--o{ observation_issues : detects
+    issue_types ||--o{ observation_issues : classifies
+    fields ||--o{ action_tasks : assigned
+    agronomists ||--o{ action_tasks : authors
+    action_tasks ||--o{ task_issues : grounds
+    observation_issues ||--o{ task_issues : supports
+    fields ||--o{ ground_inspections : inspected
+    flights |o--o{ ground_inspections : optional_reference
+    agronomists ||--o{ ground_inspections : inspects
+    action_tasks ||--o{ task_status_history : changes
+    users ||--o{ user_roles : has
+    roles ||--o{ user_roles : grants

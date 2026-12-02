@@ -1,0 +1,11 @@
+flights 270 audit entries 1
+image_records 977 audit entries 1
+observations 1935 audit entries 1
+observation_issues 625 audit entries 2
+action_tasks 419 audit entries 3
+action_tasks 420 audit entries 2
+ground_inspections 220 audit entries 1
+Task history: ['assigned', 'in_progress', 'closed']
+Task history: ['assigned', 'cancelled']
+Issue: resolved
+Cleanup exact returned IDs only; source counts: [252, 1920, 410, 216]

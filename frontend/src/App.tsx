@@ -8,7 +8,7 @@ import FieldsPage from "./pages/fields/FieldsPage";
 import FieldDetailsPage from "./pages/fields/FieldDetailsPage";
 import FieldNdviPage from "./pages/fields/FieldNdviPage";
 import FieldTimelinePage from "./pages/fields/FieldTimelinePage";
-import TasksPage from "./pages/tasks/TasksPage";
+import OperationsPage from "./pages/operations/OperationsPage";
 import { ApiContext } from "./api/ApiContext";
 import type { ProtectedApi } from "./api/ApiContext";
 import { apiRequest } from "./api/client";
@@ -39,6 +39,12 @@ export default function App() {
     const token = session.accessToken;
 
     return {
+      roles: session.user.roles,
+      write<T>(path: string, method: "POST" | "PATCH", body: unknown): Promise<T> {
+        return apiRequest<T>(path, { token, method, body, onUnauthorized: () => {
+          setSession(current => current?.accessToken === token ? null : current);
+        } });
+      },
       get<T>(path: string, signal?: AbortSignal): Promise<T> {
         return apiRequest<T>(path, {
           token,
@@ -207,20 +213,7 @@ export default function App() {
       );
     }
 
-    if (activeSection === "Мероприятия" && activeSubsection === "Поручения") {
-      return <TasksPage />;
-    }
-
-    return (
-      <section
-        className="page-placeholder"
-        aria-label={`${activeSection}: ${activeSubsection}`}
-      >
-        <p className="page-placeholder__text">
-          Произошли технические шоколадки, содержимое будет видно позже 🍫
-        </p>
-      </section>
-    );
+    return <OperationsPage key={`${activeSection}-${activeSubsection}`} section={activeSection} subsection={activeSubsection} />;
   }
 
   const isPreview = import.meta.env.DEV && previewApi !== null;
@@ -256,6 +249,16 @@ export default function App() {
           </div>
         )}
 
+        {!isPreview && session && (
+          <div className="preview-notice">
+            <span>{session.user.login} · {session.user.roles.map(role => ({ operator: "Оператор", agronomist: "Агроном", admin: "Администратор", engineer: "Инженер" })[role] ?? role).join(", ")}</span>
+            <button type="button" onClick={() => { setSession(null); resetNavigation(); }}>Выйти</button>
+          </div>
+        )}
+        {(activeSection === "Обзор" || (activeSection === "Аналитика" && activeSubsection === "Риски")) && (
+          <p>Показатели ограничены датой среза. Статусы поручений и проблем — текущие;
+            история статусов до импорта CSV неизвестна.</p>
+        )}
         <h1 className="page-content__title">{activeSubsection}</h1>
 
         {renderPage()}

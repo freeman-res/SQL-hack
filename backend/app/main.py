@@ -1,0 +1,540 @@
+from __future__ import annotations
+
+import os
+import secrets
+import uuid
+import psycopg
+from datetime import date, datetime, timezone
+
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .analytics import field_risk
+from .demo_seed import seed_demo
+from .schemas import FlightCreate, ImageCreate, InspectionCreate, LoginRequest, ObservationCreate, StatusChange, TaskCreate
+from .security import ROLES, allow, current_user, encode_token, secret
+from .store import DemoStore, now
+
+app = FastAPI(title="AgroDrone Intelligence API", version="0.2.0", description="API с демонстрационным и PostgreSQL режимами.")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in os.getenv(
+        "FRONTEND_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+    ).split(",") if origin.strip()],
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+
+@app.exception_handler(HTTPException)
+async def http_error(request: Request, exc: HTTPException):
+    body = exc.detail if isinstance(exc.detail, dict) else {"code": "http_error", "message": str(exc.detail), "details": {}}
+    return JSONResponse(status_code=exc.status_code, content=body)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    # Do not echo request values (passwords, non-finite numbers) in validation errors.
+    details = [{k: v for k, v in error.items() if k in ("loc", "msg", "type")} for error in exc.errors()]
+    return JSONResponse(status_code=422, content={"code": "validation_error", "message": "Некорректные данные", "details": details})
+
+
+def fail(status: int, code: str, message: str):
+    raise HTTPException(status, detail={"code": code, "message": message, "details": {}})
+
+
+def store(request: Request, user: dict = Depends(current_user)) -> DemoStore:
+    if os.getenv("APP_MODE", "demo") == "postgres":
+        from .pg_store import PostgresStore
+        return PostgresStore()
+    return request.app.state.store
+
+
+def demo_write_only(s):
+    if getattr(s, "postgres", False):
+        fail(500, "integration_error", "Операция PostgreSQL не подключена")
+
+
+@app.exception_handler(psycopg.Error)
+async def database_error(request: Request, exc: psycopg.Error):
+    state = exc.sqlstate or ""
+    if isinstance(exc, psycopg.OperationalError) or state.startswith("08"):
+        status, code = 503, "database_unavailable"
+    else:
+        status, code = {
+            "23505": (409, "conflict"), "23503": (409, "conflict"), "23001": (409, "conflict"),
+            "23514": (409, "conflict"), "23502": (422, "validation_error"),
+            "22003": (422, "validation_error"), "22P02": (422, "validation_error"),
+            "42501": (403, "forbidden"), "P0002": (404, "not_found"),
+        }.get(state, (500, "database_error"))
+    return JSONResponse(status_code=status, content={"code": code,
+        "message": "База данных недоступна" if status == 503 else "Операция отклонена базой данных", "details": {}})
+
+
+def pg_mutate(s, actor_id, action):
+    # The context rolls back before the shared handler formats SQL errors.
+    with s.transaction(actor_id) as connection:
+        return action(connection)
+
+
+def pg_item(collection, identifier):
+    from .pg_store import PostgresStore
+    return PostgresStore().get(collection, identifier)
+
+
+@app.on_event("startup")
+def startup():
+    mode = os.getenv("APP_MODE", "demo")
+    secret()
+    if mode == "postgres":
+        from .pg_store import PostgresStore
+        PostgresStore.verify()
+        return
+    if mode != "demo":
+        raise RuntimeError("APP_MODE должен быть demo или postgres")
+    app.state.store = DemoStore()
+    if os.getenv("DEMO_SEED") == "1":
+        seed_demo(app.state.store)
+
+
+def page(items: list[dict], limit: int, offset: int) -> dict:
+    return {"items": items[offset:offset+limit], "total": len(items), "limit": limit, "offset": offset}
+
+
+def ordering(items):
+    return sorted(items, key=lambda x: x["id"])
+
+
+@app.get("/health")
+def health():
+    if os.getenv("APP_MODE", "demo") == "postgres":
+        from .pg_store import PostgresStore
+        try:
+            PostgresStore.verify()
+        except Exception:
+            fail(503, "database_unavailable", "База данных недоступна или импорт не завершён")
+        return {"status": "ok", "mode": "postgres", "database": "connected", "writes": "enabled"}
+    return {"status": "ok", "mode": "demo", "database": "not_connected"}
+
+
+@app.post("/api/v1/auth/login")
+def login(payload: LoginRequest):
+    if os.getenv("APP_MODE", "demo") == "postgres":
+        from .pg_auth import authenticate
+        user = authenticate(payload.login, payload.password)
+        if not user:
+            fail(401, "unauthorized", "Неверные учётные данные")
+        role = "admin" if "admin" in user["roles"] else "agronomist" if "agronomist" in user["roles"] else user["roles"][0]
+        return {"access_token": encode_token(user["login"], role, user["id"]), "token_type": "bearer", "expires_in": 28800}
+    role = payload.login.lower()
+    if role not in ROLES or not (password := os.getenv("DEMO_PASSWORD_" + role.upper())) or not secrets.compare_digest(password.encode("utf-8"), payload.password.encode("utf-8")):
+        fail(401, "unauthorized", "Неверные учётные данные")
+    return {"access_token": encode_token(role, role), "token_type": "bearer", "expires_in": 28800}
+
+
+@app.get("/api/v1/auth/me")
+def me(user: dict = Depends(current_user)):
+    return {"login": user["sub"], "roles": [user["role"]]}
+
+
+@app.get("/api/v1/fields")
+def fields(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), farm_id: int | None = None,
+           s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    return page(ordering([f for f in s.fields.values() if farm_id is None or f["farm_id"] == farm_id]), limit, offset)
+
+
+@app.get("/api/v1/fields/{field_id}")
+def field(field_id: int, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    return s.get("fields", field_id) or fail(404, "not_found", "Поле не найдено")
+
+
+@app.get("/api/v1/fields/{field_id}/ndvi-history")
+def ndvi_history(field_id: int, as_of: date | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    field(field_id, s, user)
+    rows = []
+    for flight in sorted(s.flights.values(), key=lambda f: f["started_at"]):
+        if flight["field_id"] != field_id or flight["status"] != "completed" or (as_of and flight["started_at"][:10] > as_of.isoformat()):
+            continue
+        image_ids = {i["id"] for i in s.images.values() if i["flight_id"] == flight["id"]}
+        values = [o["ndvi"] for o in s.observations.values() if o["image_id"] in image_ids and o["quality"] != "retake" and o["ndvi"] is not None]
+        rows.append({"flight_id": flight["id"], "flight_code": flight["code"], "started_at": flight["started_at"],
+                     "mean_ndvi": sum(values)/len(values) if values else None, "valid_count": len(values), "threshold": .35})
+    return rows
+
+
+@app.get("/api/v1/fields/{field_id}/timeline")
+def timeline(field_id: int, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    field(field_id, s, user)
+    events = ([{"type": "flight", "at": x["started_at"], "id": x["id"]} for x in s.flights.values() if x["field_id"] == field_id]
+              + [{"type": "task", "at": x["created_at"], "id": x["id"]} for x in s.tasks.values() if x["field_id"] == field_id]
+              + [{"type": "inspection", "at": x["inspected_on"], "id": x["id"]} for x in s.inspections.values() if x["field_id"] == field_id])
+    return sorted(events, key=lambda e: e["at"])
+
+
+@app.get("/api/v1/flights")
+def flights(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
+            status: str | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    return page(ordering([f for f in s.flights.values() if (field_id is None or f["field_id"] == field_id) and (status is None or f["status"] == status)]), limit, offset)
+
+
+@app.post("/api/v1/flights", status_code=201)
+def create_flight(payload: FlightCreate, s: DemoStore = Depends(store), user: dict = Depends(allow("operator"))):
+    if getattr(s, "postgres", False):
+        field(payload.field_id, s, user)
+        code = "API-F-" + uuid.uuid4().hex[:16]
+        def insert(connection):
+            row = connection.execute("""
+                INSERT INTO agro.flights(code,field_id,drone_id,pilot_id,started_at,ended_at,status,route_code)
+                SELECT %s,%s,d.id,p.id,%s,%s,%s,%s FROM agro.drones d CROSS JOIN agro.pilots p
+                WHERE d.code=%s AND p.full_name=%s RETURNING id
+            """, (code,payload.field_id,payload.started_at,payload.ended_at,
+                  payload.status.value,payload.route_code,payload.drone_code,payload.pilot_name)).fetchone()
+            if row is None:
+                fail(404,"not_found","Дрон или пилот не найден")
+            return row["id"]
+        return pg_item("flights",pg_mutate(s,user["uid"],insert))
+    demo_write_only(s)
+    field(payload.field_id, s, user)
+    if payload.drone_code not in [d["code"] for d in s.drones.values()]:
+        fail(404, "not_found", "Дрон не найден")
+    data = payload.model_dump(mode="json")
+    return s.add("flights", data, "РЕЙС")
+
+
+@app.get("/api/v1/flights/{flight_id}")
+def flight(flight_id: int, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    item = s.get("flights", flight_id)
+    if not item:
+        fail(404, "not_found", "Рейс не найден")
+    return item | {"images": ordering([i for i in s.images.values() if i["flight_id"] == flight_id])}
+
+
+@app.post("/api/v1/flights/{flight_id}/images", status_code=201)
+def create_image(flight_id: int, payload: ImageCreate, s: DemoStore = Depends(store), user: dict = Depends(allow("operator"))):
+    if getattr(s, "postgres", False):
+        flight(flight_id, s, user)
+        identifier = pg_mutate(s,user["uid"],lambda connection: connection.execute("""
+            INSERT INTO agro.image_records(flight_id,file_path,captured_at,archive_folder)
+            VALUES (%s,%s,%s,%s) RETURNING id
+        """, (flight_id,payload.file_path,payload.captured_at,payload.archive_folder)).fetchone()["id"])
+        return pg_item("images",identifier)
+    demo_write_only(s)
+    parent = flight(flight_id, s, user)
+    if parent["status"] == "cancelled":
+        fail(409, "conflict", "Отменённый рейс не имеет снимков")
+    if any(i["file_path"] == payload.file_path for i in s.images.values()):
+        fail(409, "conflict", "Путь снимка уже зарегистрирован")
+    return s.add("images", payload.model_dump(mode="json") | {"flight_id": flight_id})
+
+
+@app.get("/api/v1/observations")
+def observations(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
+                 quality: str | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    items = [o for o in s.observations.values() if (field_id is None or o["field_id"] == field_id) and (quality is None or o["quality"] == quality)]
+    return page(ordering(items), limit, offset)
+
+
+@app.post("/api/v1/observations", status_code=201)
+def create_observation(payload: ObservationCreate, s: DemoStore = Depends(store), user: dict = Depends(allow("operator"))):
+    if getattr(s, "postgres", False):
+        if payload.image_id not in s.images:
+            fail(404,"not_found","Снимок не найден")
+        def insert(connection):
+            issue_types = sorted(set(payload.issue_types))
+            known = {row["code"]:row["id"] for row in connection.execute("SELECT id,code FROM agro.issue_types")}
+            if set(issue_types) - set(known):
+                fail(422,"validation_error","Неизвестный тип проблемы")
+            identifier = connection.execute("""
+                INSERT INTO agro.observations(image_id,fragment_code,ndvi,area_ha,quality,control_priority)
+                VALUES (%s,%s,%s,%s,%s,%s) RETURNING id
+            """, (payload.image_id,payload.fragment_code,payload.ndvi,payload.area_ha,
+                  payload.quality,payload.control_priority)).fetchone()["id"]
+            for code in issue_types:
+                connection.execute("""
+                    INSERT INTO agro.observation_issues(observation_id,issue_type_id) VALUES (%s,%s)
+                """, (identifier,known[code]))
+            return identifier
+        return pg_item("observations",pg_mutate(s,user["uid"],insert))
+    demo_write_only(s)
+    image = s.get("images", payload.image_id)
+    if not image:
+        fail(404, "not_found", "Снимок не найден")
+    if any(o["image_id"] == payload.image_id and o["fragment_code"] == payload.fragment_code for o in s.observations.values()):
+        fail(409, "conflict", "Фрагмент уже зарегистрирован")
+    parent = s.flights[image["flight_id"]]
+    with s.lock:
+        item = s.add("observations", payload.model_dump(mode="json") | {"field_id": parent["field_id"], "flight_id": parent["id"], "issue_ids": []})
+        for issue_type in sorted(set(payload.issue_types)):
+            issue = s.add("issues", {"observation_id": item["id"], "field_id": parent["field_id"], "type": issue_type, "status": "open"})
+            item["issue_ids"].append(issue["id"])
+        s.observations[item["id"]] = item
+    return item
+
+
+@app.get("/api/v1/observations/{observation_id}")
+def observation(observation_id: int, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    item = s.get("observations", observation_id)
+    if not item:
+        fail(404, "not_found", "Наблюдение не найдено")
+    return item | {"file_path": s.images[item["image_id"]]["file_path"], "flight_code": s.flights[item["flight_id"]]["code"]}
+
+
+@app.patch("/api/v1/issues/{issue_id}/resolve")
+def resolve_issue(issue_id: int, s: DemoStore = Depends(store), user: dict = Depends(allow("agronomist"))):
+    if getattr(s, "postgres", False):
+        pg_mutate(s,user["uid"],lambda connection: connection.execute(
+            "SELECT agro.resolve_issue(%s,%s)",(user["uid"],issue_id)))
+        return pg_item("issues",issue_id)
+    demo_write_only(s)
+    with s.lock:
+        issue = s.issues.get(issue_id)
+        if not issue:
+            fail(404, "not_found", "Проблема не найдена")
+        if issue["status"] != "open":
+            fail(409, "conflict", "Проблема уже подтверждена как устранённая")
+        issue.update(status="resolved", resolved_at=now(), resolved_by=user["sub"])
+        return issue.copy()
+
+
+@app.get("/api/v1/tasks")
+def tasks(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
+          status: str | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    items = [t for t in s.tasks.values() if (field_id is None or t["field_id"] == field_id) and (status is None or t["status"] == status)]
+    return page(ordering(items), limit, offset)
+
+
+@app.post("/api/v1/tasks", status_code=201)
+def create_task(payload: TaskCreate, s: DemoStore = Depends(store), user: dict = Depends(allow("agronomist"))):
+    if getattr(s, "postgres", False):
+        field(payload.field_id, s, user)
+        if len(payload.issue_ids) != len(set(payload.issue_ids)):
+            fail(409,"conflict","Повтор основания")
+        for issue_id in payload.issue_ids:
+            issue = s.issues.get(issue_id)
+            if issue is None:
+                fail(404,"not_found","Основание не найдено")
+            if issue["field_id"] != payload.field_id or issue["status"] != "open":
+                fail(409,"conflict","Основание относится к другому полю или уже устранено")
+        identifier = pg_mutate(s,user["uid"],lambda connection: connection.execute("""
+            SELECT agro.create_task(%s,%s,%s::bigint[],%s,%s,%s) AS id
+        """,(user["uid"],payload.field_id,payload.issue_ids,payload.action,
+              payload.priority,payload.due_date)).fetchone()["id"])
+        return pg_item("tasks",identifier)
+    demo_write_only(s)
+    field(payload.field_id, s, user)
+    with s.lock:
+        if len(payload.issue_ids) != len(set(payload.issue_ids)):
+            fail(409, "conflict", "Повтор основания")
+        for issue_id in payload.issue_ids:
+            issue = s.issues.get(issue_id)
+            if issue is None:
+                fail(404, "not_found", "Основание не найдено")
+            if issue["field_id"] != payload.field_id or issue["status"] != "open":
+                fail(409, "conflict", "Основание относится к другому полю или уже устранено")
+        item = s.add("tasks", payload.model_dump(mode="json") | {"created_by": user["sub"], "created_at": now(),
+                      "status": "assigned", "closed_on": None, "result": None, "assignee_id": None}, "АП")
+        s.history[item["id"]] = [{"old_status": None, "new_status": "assigned", "changed_at": item["created_at"], "actor": user["sub"], "reason": None}]
+        return item
+
+
+@app.get("/api/v1/tasks/{task_id}")
+def task(task_id: int, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    return s.get("tasks", task_id) or fail(404, "not_found", "Поручение не найдено")
+
+
+@app.patch("/api/v1/tasks/{task_id}/status")
+def change_status(task_id: int, payload: StatusChange, s: DemoStore = Depends(store), user: dict = Depends(allow("agronomist"))):
+    if getattr(s, "postgres", False):
+        if task_id not in s.tasks:
+            fail(404,"not_found","Поручение не найдено")
+        pg_mutate(s,user["uid"],lambda connection: connection.execute(
+            "SELECT agro.set_task_status(%s,%s,%s,%s,%s)",
+            (user["uid"],task_id,payload.status,payload.result,payload.reason)))
+        return pg_item("tasks",task_id)
+    demo_write_only(s)
+    allowed = {"assigned": {"in_progress", "cancelled"}, "in_progress": {"closed", "cancelled"}}
+    with s.lock:
+        item = s.tasks.get(task_id)
+        if item is None:
+            fail(404, "not_found", "Поручение не найдено")
+        old = item["status"]
+        if payload.status not in allowed.get(old, set()):
+            fail(409, "conflict", "Недопустимый переход статуса")
+        item["status"] = payload.status
+        if payload.status == "closed":
+            item["closed_on"] = datetime.now(timezone.utc).date().isoformat()
+            item["result"] = payload.result
+        s.history[task_id].append({"old_status": old, "new_status": payload.status, "changed_at": now(),
+                                   "actor": user["sub"], "reason": payload.reason})
+        return item.copy()
+
+
+@app.get("/api/v1/tasks/{task_id}/history")
+def task_history(task_id: int, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    task(task_id, s, user)
+    return s.history[task_id]
+
+
+@app.get("/api/v1/inspections")
+def inspections(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
+                s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    return page(ordering([i for i in s.inspections.values() if field_id is None or i["field_id"] == field_id]), limit, offset)
+
+
+@app.post("/api/v1/inspections", status_code=201)
+def create_inspection(payload: InspectionCreate, s: DemoStore = Depends(store), user: dict = Depends(allow("agronomist"))):
+    if getattr(s, "postgres", False):
+        field(payload.field_id, s, user)
+        if payload.flight_id is not None:
+            parent = flight(payload.flight_id, s, user)
+            if parent["field_id"] != payload.field_id:
+                fail(409,"conflict","Рейс относится к другому полю")
+        code = "API-I-" + uuid.uuid4().hex[:16]
+        def insert(connection):
+            row = connection.execute("""
+                INSERT INTO agro.ground_inspections(code,field_id,flight_id,agronomist_id,
+                                                    inspected_on,moisture_pct,assessment,recommendation)
+                SELECT %s,%s,%s,a.id,%s,%s,%s,%s FROM agro.agronomists a WHERE a.full_name=%s
+                RETURNING id
+            """, (code,payload.field_id,payload.flight_id,payload.inspected_on,
+                  payload.moisture_pct,payload.assessment,payload.recommendation,
+                  payload.agronomist_name)).fetchone()
+            if row is None:
+                fail(404,"not_found","Агроном не найден")
+            return row["id"]
+        return pg_item("inspections",pg_mutate(s,user["uid"],insert))
+    demo_write_only(s)
+    field(payload.field_id, s, user)
+    if payload.flight_id is not None:
+        parent = flight(payload.flight_id, s, user)
+        if parent["field_id"] != payload.field_id:
+            fail(409, "conflict", "Рейс относится к другому полю")
+    return s.add("inspections", payload.model_dump(mode="json"), "АКТ")
+
+
+@app.get("/api/v1/drones")
+def drones(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
+           s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    rows = []
+    for drone in s.drones.values():
+        flights = [f for f in s.flights.values() if f["drone_code"] == drone["code"]]
+        minutes = sum((datetime.fromisoformat(f["ended_at"]) - datetime.fromisoformat(f["started_at"])).total_seconds() / 60
+                      for f in flights if f["ended_at"])
+        rows.append(drone | {"flights_count": len(flights), "flight_minutes": round(minutes, 1),
+                             "cancelled_share": sum(f["status"] == "cancelled" for f in flights)/len(flights) if flights else 0})
+    return page(ordering(rows), limit, offset)
+
+
+@app.get("/api/v1/analytics/risks")
+def risks(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
+          field_id: int | None = None, farm_id: int | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    rows = [field_risk(s, f["id"], as_of) for f in s.fields.values()
+            if (field_id is None or f["id"] == field_id) and (farm_id is None or f["farm_id"] == farm_id)]
+    return page(sorted(rows, key=lambda r: (r["score"] is None, -(r["score"] or 0), r["field_id"])), limit, offset)
+
+
+@app.get("/api/v1/analytics/comparison")
+def comparison(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    rows = []
+    for inspection in s.inspections.values():
+        if inspection["inspected_on"] > as_of.isoformat():
+            continue
+        explicit = s.flights.get(inspection["flight_id"]) if inspection["flight_id"] else None
+        if explicit and explicit["started_at"][:10] > as_of.isoformat():
+            explicit = None
+        candidates = [f for f in s.flights.values() if f["field_id"] == inspection["field_id"] and f["status"] == "completed"
+                      and f["started_at"][:10] <= as_of.isoformat()
+                      and abs((date.fromisoformat(f["started_at"][:10]) - date.fromisoformat(inspection["inspected_on"])).days) <= 3]
+        candidates.sort(key=lambda f: (abs((date.fromisoformat(f["started_at"][:10]) - date.fromisoformat(inspection["inspected_on"])).days), f["id"]))
+        matched = explicit or (candidates[0] if candidates else None)
+        rows.append({"inspection_id": inspection["id"], "field_id": inspection["field_id"],
+                     "flight_id": matched["id"] if matched else None,
+                     "match_type": "explicit" if explicit else "candidate" if matched else "unmatched",
+                     "days_apart": abs((date.fromisoformat(matched["started_at"][:10]) - date.fromisoformat(inspection["inspected_on"])).days) if matched else None})
+    return page(rows, limit, offset)
+
+
+@app.get("/api/v1/recommendations")
+def recommendations(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    rows = []
+    for field_id in s.fields:
+        score = field_risk(s, field_id, as_of)
+        if score["score"] is not None and score["score"] >= 70:
+            rows.append({"field_id": field_id, "rule": "review_risk", "reason": "Высокий учебный рейтинг риска",
+                         "evidence_ids": [], "action": "Проверить поле", "requires_confirmation": True})
+        field_flights = [f for f in s.flights.values() if f["field_id"] == field_id and f["status"] == "completed"
+                         and f["started_at"][:10] <= as_of.isoformat()]
+        if field_flights and (as_of - max(date.fromisoformat(f["started_at"][:10]) for f in field_flights)).days > 30:
+            latest = max(field_flights, key=lambda f: f["started_at"])
+            rows.append({"field_id": field_id, "rule": "stale_flight", "reason": "Нет обследования более 30 дней",
+                         "evidence_ids": [latest["id"]], "action": "Запланировать рейс", "requires_confirmation": True})
+        for observation in s.observations.values():
+            if observation["field_id"] == field_id and observation["quality"] == "retake":
+                parent = s.flights[observation["flight_id"]]
+                if parent["started_at"][:10] <= as_of.isoformat():
+                    rows.append({"field_id": field_id, "rule": "retake", "reason": "Фрагмент требует пересъёмки",
+                                 "evidence_ids": [observation["id"]], "action": "Повторить съёмку", "requires_confirmation": True})
+        for task_item in s.tasks.values():
+            if task_item["field_id"] == field_id and task_item["status"] in ("assigned", "in_progress") and task_item["due_date"] < as_of.isoformat() and task_item["created_at"][:10] <= as_of.isoformat():
+                rows.append({"field_id": field_id, "rule": "overdue", "reason": "Срок поручения истёк",
+                             "evidence_ids": [task_item["id"]], "action": "Проверить срок и статус", "requires_confirmation": True})
+        for issue in s.issues.values():
+            observation = s.observations[issue["observation_id"]]
+            observed_on = s.flights[observation["flight_id"]]["started_at"][:10]
+            if (issue["field_id"] == field_id and issue["status"] == "open" and observed_on <= as_of.isoformat()
+                    and not any(issue["id"] in t["issue_ids"] and t["status"] in ("assigned", "in_progress")
+                                and t["created_at"][:10] <= as_of.isoformat() for t in s.tasks.values())):
+                rows.append({"field_id": field_id, "rule": "issue_without_task", "reason": "Открытая проблема без действующего поручения",
+                             "evidence_ids": [issue["id"]], "action": "Запланировать осмотр", "requires_confirmation": True})
+    return page(rows, limit, offset)
+
+
+@app.get("/api/v1/dashboard")
+def dashboard(as_of: date = Query(date(2026, 8, 31)), farm_id: int | None = None,
+              s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    ids = {f["id"] for f in s.fields.values() if farm_id is None or f["farm_id"] == farm_id}
+    flights = [f for f in s.flights.values() if f["field_id"] in ids and f["started_at"][:10] <= as_of.isoformat()]
+    tasks = [t for t in s.tasks.values() if t["field_id"] in ids and t["created_at"][:10] <= as_of.isoformat()]
+    return {"as_of": as_of, "fields": len(ids), "flights": len(flights),
+            "completed_flights": sum(f["status"] == "completed" for f in flights),
+            "cancelled_flights": sum(f["status"] == "cancelled" for f in flights),
+            "observations": sum(o["field_id"] in ids and s.flights[o["flight_id"]]["started_at"][:10] <= as_of.isoformat()
+                                for o in s.observations.values()),
+            "open_tasks": sum(t["status"] in ("assigned", "in_progress") for t in tasks),
+            "risks": risks(as_of, 100, 0, None, farm_id, s, user)["items"]}
+
+
+@app.get("/api/v1/reference-data")
+def reference_data(s: DemoStore = Depends(store)):
+    """Authenticated lookups for entry forms; no credentials or user records."""
+    return {name: ordering(list(getattr(s, name).values()))
+            for name in ("fields", "drones", "pilots", "agronomists", "issue_types")}
+
+
+@app.get("/api/v1/issues")
+def issues(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
+           field_id: int | None = None, observation_id: int | None = None,
+           status: str | None = None, s: DemoStore = Depends(store)):
+    rows = [item for item in s.issues.values()
+            if (field_id is None or item["field_id"] == field_id)
+            and (observation_id is None or item["observation_id"] == observation_id)
+            and (status is None or item["status"] == status)]
+    return page(ordering(rows), limit, offset)
+
+
+@app.get("/api/v1/images")
+def images(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
+           flight_id: int | None = None, s: DemoStore = Depends(store)):
+    return page(ordering([item for item in s.images.values()
+                         if flight_id is None or item["flight_id"] == flight_id]), limit, offset)
+
+
+@app.get("/api/v1/tasks/{task_id}/issues")
+def task_issues(task_id: int, s: DemoStore = Depends(store)):
+    item = s.get("tasks", task_id)
+    if item is None:
+        fail(404, "not_found", "Поручение не найдено")
+    rows = ordering([s.issues[identifier] for identifier in item["issue_ids"]])
+    return {"items": rows, "total": len(rows), "limit": len(rows), "offset": 0}

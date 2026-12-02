@@ -1,0 +1,8 @@
+test_counts_keys_and_relationships (test_source_csv.SourceCsvTests.test_counts_keys_and_relationships) ... ok
+test_every_source_value_has_explicit_mapping (test_source_csv.SourceCsvTests.test_every_source_value_has_explicit_mapping) ... ok
+test_mapping_keys_are_accepted_by_loader (test_source_csv.SourceCsvTests.test_mapping_keys_are_accepted_by_loader) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.113s
+
+OK

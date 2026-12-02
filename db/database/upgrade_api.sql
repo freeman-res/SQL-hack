@@ -1,0 +1,16 @@
+-- Additive psql upgrade for an existing database. Original install.sql is unchanged.
+\set ON_ERROR_STOP on
+BEGIN;
+SELECT pg_advisory_xact_lock(1762026001);
+SET LOCAL ROLE agro_owner;
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/005_api_integration.sql' AND checksum<>'60fde9e94c39e7b16f459108cf8d78d20ed18f071c4f7e55ad007f51cb5ab7ed') THEN
+  RAISE EXCEPTION 'Applied API migration has changed';
+ END IF;
+END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/005_api_integration.sql') AS apply_api \gset
+\if :apply_api
+\ir schema/005_api_integration.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/005_api_integration.sql','60fde9e94c39e7b16f459108cf8d78d20ed18f071c4f7e55ad007f51cb5ab7ed');
+\endif
+COMMIT;

@@ -123,7 +123,8 @@ export const previewApi: ProtectedApi = {
       result = await getDashboard(asOf);
     } else if (pathname === "/recommendations") {
       const asOf = params.get("as_of") ?? DEMO_AS_OF;
-      result = await getRecommendations(asOf);
+      const data = await getRecommendations(asOf);
+      result = data ? paginate(data.items, params) : null;
     } else if (pathname === "/fields") {
       await waitForPreview(signal);
 

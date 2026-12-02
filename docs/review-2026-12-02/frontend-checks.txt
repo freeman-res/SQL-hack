@@ -1,0 +1,7 @@
+2026-12-02
+Node v26.10.0; npm 12.1.0; Vite 8.4.0
+npm ci: exit 0
+npm run build (tsc -b && vite build): exit 0
+npm run lint: exit 0
+Chromium UI test against Vite dev + Uvicorn + PostgreSQL 19.0: exit 0 (see browser.txt).
+Production bundle compiled; production hosting and mobile visual acceptance were not tested.

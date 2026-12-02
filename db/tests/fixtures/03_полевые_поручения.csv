@@ -1,0 +1,5 @@
+﻿code;field_name;farm_name;author_name;action;priority;created_at;due_date;status;flight_code;file_path;fragment_code;issue_name;closed_on;result
+TEST-T1;Test field 1;Test farm 1;Test agronomist 1;Synthetic task 1;normal;2026-08-05T10:00:00Z;2026-08-10;assigned;TEST-F1;synthetic/image1.tif;fragment-1;Test issue 1;;
+TEST-T2;Test field 1;Test farm 1;Test agronomist 1;Synthetic task 2;normal;2026-08-05T10:00:00Z;2026-08-10;in_progress;TEST-F1;synthetic/image1.tif;fragment-2;Test issue 2;;
+TEST-T3;Test field 1;Test farm 1;Test agronomist 1;Synthetic task 3;normal;2026-08-05T10:00:00Z;2026-08-10;closed;TEST-F1;synthetic/image2.tif;fragment-1;Test issue 3;2026-08-09;
+TEST-T4;Test field 1;Test farm 1;Test agronomist 1;Synthetic task 4;normal;2026-08-05T10:00:00Z;2026-08-10;cancelled;TEST-F1;synthetic/image2.tif;fragment-2;Test issue 4;;

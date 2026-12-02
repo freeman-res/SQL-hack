@@ -15,6 +15,7 @@ type RecommendationsState =
 export default function RecommendationsPage() {
   const api = useApi();
 
+  const [offset, setOffset] = useState(0);
   const [asOf, setAsOf] = useState(DEFAULT_AS_OF);
 
   const [state, setState] = useState<RecommendationsState>({
@@ -30,9 +31,14 @@ export default function RecommendationsPage() {
       setState({ status: "loading" });
 
       try {
-        const data = await getRecommendations(api, asOf, controller.signal);
+        const data = await getRecommendations(api, asOf, controller.signal, offset);
 
         if (controller.signal.aborted) {
+          return;
+        }
+
+        if (data && offset > 0 && offset >= data.total) {
+          setOffset(Math.max(0, Math.ceil(data.total / 20) - 1) * 20);
           return;
         }
 
@@ -62,7 +68,7 @@ export default function RecommendationsPage() {
     return () => {
       controller.abort();
     };
-  }, [api, asOf, requestNumber]);
+  }, [api, asOf, offset, requestNumber]);
 
   function handleRetry() {
     setRequestNumber((current) => current + 1);
@@ -71,6 +77,7 @@ export default function RecommendationsPage() {
   function handleApplyDate(nextDate: string) {
     if (nextDate !== asOf) {
       setState({ status: "loading" });
+      setOffset(0);
       setAsOf(nextDate);
     }
   }
@@ -172,6 +179,19 @@ export default function RecommendationsPage() {
                 </li>
               ))}
             </ul>
+            <nav className="dashboard__meta" aria-label="Страницы рекомендаций">
+              <button className="dashboard__retry" type="button"
+                disabled={state.data.offset === 0}
+                onClick={() => { setState({ status: "loading" }); setOffset(Math.max(0, state.data.offset - state.data.limit)); }}>
+                Назад
+              </button>
+              <span>{state.data.offset + 1}–{state.data.offset + state.data.items.length} из {state.data.total}</span>
+              <button className="dashboard__retry" type="button"
+                disabled={state.data.offset + state.data.items.length >= state.data.total}
+                onClick={() => { setState({ status: "loading" }); setOffset(state.data.offset + state.data.limit); }}>
+                Далее
+              </button>
+            </nav>
           </section>
         </>
       )}

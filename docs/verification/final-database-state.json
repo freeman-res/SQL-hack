@@ -1,0 +1,59 @@
+{
+  "postgres_version": "19.0 (Debian 19.0-2.pgdg13+1)",
+  "database": "agrodrone_real",
+  "counts_after_cleanup": {
+    "farms": 3,
+    "fields": 18,
+    "crops": 6,
+    "drones": 9,
+    "pilots": 7,
+    "agronomists": 6,
+    "flights": 252,
+    "image_records": 960,
+    "observations": 1920,
+    "observation_issues": 611,
+    "action_tasks": 410,
+    "task_issues": 410,
+    "ground_inspections": 216,
+    "issue_types": 5,
+    "flights.completed": 240,
+    "flights.cancelled": 12,
+    "tasks.assigned": 125,
+    "tasks.closed": 176,
+    "tasks.cancelled": 20,
+    "tasks.in_progress": 89,
+    "quality.retake": 72,
+    "quality.cloudy": 139,
+    "quality.usable": 1709,
+    "inspections.with_flight": 119,
+    "inspections.without_flight": 97,
+    "observations.with_issue": 611,
+    "tasks.with_issue": 410
+  },
+  "matches_original_expected": true,
+  "history": [
+    [
+      "import_snapshot",
+      410
+    ]
+  ],
+  "application_accounts": [
+    [
+      "api_agronomist",
+      true,
+      "agronomist"
+    ],
+    [
+      "api_operator",
+      true,
+      "operator"
+    ]
+  ],
+  "service_login": {
+    "name": "agro_api_service",
+    "superuser": false,
+    "createdb": false,
+    "createrole": false,
+    "member_agro_admin": true
+  }
+}

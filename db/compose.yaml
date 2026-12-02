@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:17.7-bookworm@sha256:86e0b703649d7a792bd9243ee28afc9d8f7c6b2b5638077c9d6882d4d472bbfd
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agrodrone}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  init:
+    image: agrodrone-db-tools:1.0
+    build: .
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-agrodrone}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: ""
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "scripts/migrate.py"]
+  fixture:
+    image: agrodrone-db-tools:1.0
+    build: .
+    profiles: ["test"]
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-agrodrone}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: ""
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "etl.load", "--raw-dir", "tests/fixtures", "--mapping", "tests/fixtures/mapping.json", "--expected", "tests/fixtures/expected.json", "--report", "/tmp/synthetic-import.json"]
+  source:
+    image: agrodrone-db-tools:1.0
+    build: .
+    profiles: ["source"]
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-agrodrone}
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      DATABASE_URL: ""
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - ./data/raw:/app/data/raw:ro
+      - ./reports:/app/reports
+    command: ["python", "-m", "etl.load", "--raw-dir", "data/raw", "--mapping", "etl/mapping.source.json", "--expected", "etl/expected.source.json", "--report", "reports/source-import.json"]
+volumes:
+  db_data:

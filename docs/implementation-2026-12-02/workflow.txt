@@ -1,0 +1,8 @@
+npm notice run frontend@0.0.0 test:workflow
+npm notice run node scripts/check-workflow.cjs
+PASS conflict message and preservation of entered values
+PASS operator creates flight, image and observation; agronomist actions hidden
+PASS cancellation with reason in history
+PASS task creation, status history, required closure result and separate issue resolution
+PASS inspection form, comparison, drones, risks, issue filter, narrow viewport and no JavaScript errors
+Created test IDs (cleanup required): {"flights":[270],"image_records":[977],"observations":[1935],"observation_issues":[625],"action_tasks":[419,420],"ground_inspections":[220]}

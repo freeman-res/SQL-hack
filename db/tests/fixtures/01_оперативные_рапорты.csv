@@ -1,0 +1,4 @@
+﻿code;field_name;farm_name;field_code;crop_name;field_area_ha;drone_code;drone_name;pilot_name;started_at;status;ended_at;route_code;shift;report_code;dispatcher_note;reported_image_count
+TEST-F1;Test field 1;Test farm 1;TEST-P1;Test crop 1;10.00;TEST-D1;Test drone 1;Test pilot 1;2026-08-01T10:00:00Z;completed;2026-08-01T11:00:00Z;;;;;2
+TEST-F2;Test field 2;Test farm 2;TEST-P2;Test crop 2;10.00;TEST-D2;Test drone 2;Test pilot 2;2026-08-02T10:00:00Z;completed;2026-08-02T11:00:00Z;;;;;1
+TEST-F3;Test field 1;Test farm 1;TEST-P1;Test crop 1;10.00;TEST-D1;Test drone 1;Test pilot 1;2026-08-03T10:00:00Z;cancelled;;;;;;0

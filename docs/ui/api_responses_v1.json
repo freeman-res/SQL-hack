@@ -1,0 +1,576 @@
+{
+  "_note": "Ответы из реального demo backend с DEMO_SEED=1; данные вымышленные. Снимки media/demo не прилагаются.",
+  "_as_of": "2026-08-31",
+  "responses": {
+    "GET /health": {
+      "status": "ok",
+      "mode": "demo",
+      "database": "not_connected"
+    },
+    "GET /api/v1/auth/me": {
+      "login": "operator",
+      "roles": [
+        "operator"
+      ]
+    },
+    "GET /api/v1/dashboard?as_of=2026-08-31": {
+      "as_of": "2026-08-31",
+      "fields": 2,
+      "flights": 3,
+      "completed_flights": 3,
+      "cancelled_flights": 0,
+      "observations": 4,
+      "open_tasks": 1,
+      "risks": [
+        {
+          "field_id": 1,
+          "score": 100,
+          "level": "high",
+          "coverage": 0.9,
+          "as_of": "2026-08-31",
+          "warning": null,
+          "factors": [
+            {
+              "code": "low_ndvi",
+              "value": 100.0,
+              "weight": 30,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ndvi_drop",
+              "value": 100.0,
+              "weight": 25,
+              "reason": "Доступно"
+            },
+            {
+              "code": "issue_share",
+              "value": 100.0,
+              "weight": 20,
+              "reason": "Доступно"
+            },
+            {
+              "code": "overdue",
+              "value": 100.0,
+              "weight": 15,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ground",
+              "value": null,
+              "weight": 10,
+              "reason": "Нет данных"
+            }
+          ]
+        },
+        {
+          "field_id": 2,
+          "score": 0,
+          "level": "low",
+          "coverage": 0.65,
+          "as_of": "2026-08-31",
+          "warning": null,
+          "factors": [
+            {
+              "code": "low_ndvi",
+              "value": 0.0,
+              "weight": 30,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ndvi_drop",
+              "value": null,
+              "weight": 25,
+              "reason": "Нет данных"
+            },
+            {
+              "code": "issue_share",
+              "value": 0.0,
+              "weight": 20,
+              "reason": "Доступно"
+            },
+            {
+              "code": "overdue",
+              "value": 0,
+              "weight": 15,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ground",
+              "value": null,
+              "weight": 10,
+              "reason": "Нет данных"
+            }
+          ]
+        }
+      ]
+    },
+    "GET /api/v1/fields": {
+      "items": [
+        {
+          "id": 1,
+          "code": "ДЕМО-01",
+          "name": "Учебное поле",
+          "farm_id": 1,
+          "farm_name": "Демонстрационное хозяйство",
+          "crop_id": 1,
+          "crop_name": "Пшеница",
+          "area_ha": 10.0
+        },
+        {
+          "id": 2,
+          "code": "ДЕМО-02",
+          "name": "Контрольное поле",
+          "farm_id": 1,
+          "farm_name": "Демонстрационное хозяйство",
+          "crop_id": 1,
+          "crop_name": "Пшеница",
+          "area_ha": 8.0
+        }
+      ],
+      "total": 2,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/fields/1": {
+      "id": 1,
+      "code": "ДЕМО-01",
+      "name": "Учебное поле",
+      "farm_id": 1,
+      "farm_name": "Демонстрационное хозяйство",
+      "crop_id": 1,
+      "crop_name": "Пшеница",
+      "area_ha": 10.0
+    },
+    "GET /api/v1/fields/1/ndvi-history": [
+      {
+        "flight_id": 1,
+        "flight_code": "РЕЙС-00001",
+        "started_at": "2026-08-10T10:00:00Z",
+        "mean_ndvi": 0.62,
+        "valid_count": 1,
+        "threshold": 0.35
+      },
+      {
+        "flight_id": 2,
+        "flight_code": "РЕЙС-00002",
+        "started_at": "2026-08-25T10:00:00Z",
+        "mean_ndvi": 0.2,
+        "valid_count": 1,
+        "threshold": 0.35
+      }
+    ],
+    "GET /api/v1/fields/1/timeline": [
+      {
+        "type": "flight",
+        "at": "2026-08-10T10:00:00Z",
+        "id": 1
+      },
+      {
+        "type": "flight",
+        "at": "2026-08-25T10:00:00Z",
+        "id": 2
+      },
+      {
+        "type": "inspection",
+        "at": "2026-08-26",
+        "id": 1
+      },
+      {
+        "type": "task",
+        "at": "2026-08-26T09:00:00Z",
+        "id": 1
+      }
+    ],
+    "GET /api/v1/flights": {
+      "items": [
+        {
+          "field_id": 1,
+          "drone_code": "ДЕМО-БПЛА",
+          "pilot_name": "Учебный пилот",
+          "started_at": "2026-08-10T10:00:00Z",
+          "ended_at": "2026-08-10T11:00:00Z",
+          "status": "completed",
+          "route_code": null,
+          "id": 1,
+          "code": "РЕЙС-00001"
+        },
+        {
+          "field_id": 1,
+          "drone_code": "ДЕМО-БПЛА",
+          "pilot_name": "Учебный пилот",
+          "started_at": "2026-08-25T10:00:00Z",
+          "ended_at": "2026-08-25T11:00:00Z",
+          "status": "completed",
+          "route_code": null,
+          "id": 2,
+          "code": "РЕЙС-00002"
+        },
+        {
+          "field_id": 2,
+          "drone_code": "ДЕМО-БПЛА",
+          "pilot_name": "Учебный пилот",
+          "started_at": "2026-08-28T10:00:00Z",
+          "ended_at": "2026-08-28T11:00:00Z",
+          "status": "completed",
+          "route_code": null,
+          "id": 3,
+          "code": "РЕЙС-00003"
+        }
+      ],
+      "total": 3,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/flights/1": {
+      "field_id": 1,
+      "drone_code": "ДЕМО-БПЛА",
+      "pilot_name": "Учебный пилот",
+      "started_at": "2026-08-10T10:00:00Z",
+      "ended_at": "2026-08-10T11:00:00Z",
+      "status": "completed",
+      "route_code": null,
+      "id": 1,
+      "code": "РЕЙС-00001",
+      "images": [
+        {
+          "flight_id": 1,
+          "file_path": "demo/flight-1-A1.tif",
+          "captured_at": "2026-08-10T10:00:00Z",
+          "archive_folder": "demo",
+          "id": 1
+        }
+      ]
+    },
+    "GET /api/v1/observations": {
+      "items": [
+        {
+          "image_id": 1,
+          "flight_id": 1,
+          "field_id": 1,
+          "fragment_code": "A1",
+          "ndvi": 0.62,
+          "area_ha": 1.0,
+          "quality": "usable",
+          "control_priority": "none",
+          "issue_types": [],
+          "issue_ids": [],
+          "id": 1
+        },
+        {
+          "image_id": 2,
+          "flight_id": 2,
+          "field_id": 1,
+          "fragment_code": "A1",
+          "ndvi": 0.2,
+          "area_ha": 1.0,
+          "quality": "usable",
+          "control_priority": "urgent",
+          "issue_types": [
+            "water_stress"
+          ],
+          "issue_ids": [
+            1
+          ],
+          "id": 2
+        },
+        {
+          "image_id": 3,
+          "flight_id": 2,
+          "field_id": 1,
+          "fragment_code": "A2",
+          "ndvi": null,
+          "area_ha": 1.0,
+          "quality": "retake",
+          "control_priority": "none",
+          "issue_types": [],
+          "issue_ids": [],
+          "id": 3
+        },
+        {
+          "image_id": 4,
+          "flight_id": 3,
+          "field_id": 2,
+          "fragment_code": "B1",
+          "ndvi": 0.7,
+          "area_ha": 1.0,
+          "quality": "usable",
+          "control_priority": "none",
+          "issue_types": [],
+          "issue_ids": [],
+          "id": 4
+        }
+      ],
+      "total": 4,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/observations/2": {
+      "image_id": 2,
+      "flight_id": 2,
+      "field_id": 1,
+      "fragment_code": "A1",
+      "ndvi": 0.2,
+      "area_ha": 1.0,
+      "quality": "usable",
+      "control_priority": "urgent",
+      "issue_types": [
+        "water_stress"
+      ],
+      "issue_ids": [
+        1
+      ],
+      "id": 2,
+      "file_path": "demo/flight-2-A1.tif",
+      "flight_code": "РЕЙС-00002"
+    },
+    "GET /api/v1/tasks": {
+      "items": [
+        {
+          "field_id": 1,
+          "issue_ids": [
+            1
+          ],
+          "action": "Проверить влажность почвы",
+          "priority": "high",
+          "due_date": "2026-08-29",
+          "created_by": "agronomist",
+          "created_at": "2026-08-26T09:00:00Z",
+          "status": "assigned",
+          "closed_on": null,
+          "result": null,
+          "assignee_id": null,
+          "id": 1,
+          "code": "АП-00001"
+        }
+      ],
+      "total": 1,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/tasks/1": {
+      "field_id": 1,
+      "issue_ids": [
+        1
+      ],
+      "action": "Проверить влажность почвы",
+      "priority": "high",
+      "due_date": "2026-08-29",
+      "created_by": "agronomist",
+      "created_at": "2026-08-26T09:00:00Z",
+      "status": "assigned",
+      "closed_on": null,
+      "result": null,
+      "assignee_id": null,
+      "id": 1,
+      "code": "АП-00001"
+    },
+    "GET /api/v1/tasks/1/history": [
+      {
+        "old_status": null,
+        "new_status": "assigned",
+        "changed_at": "2026-08-26T09:00:00Z",
+        "actor": "agronomist",
+        "reason": null
+      }
+    ],
+    "GET /api/v1/inspections": {
+      "items": [
+        {
+          "field_id": 1,
+          "flight_id": 2,
+          "inspected_on": "2026-08-26",
+          "agronomist_name": "Учебный агроном",
+          "moisture_pct": 18.0,
+          "assessment": "плохо",
+          "recommendation": "Проверить поле",
+          "id": 1,
+          "code": "АКТ-00001"
+        },
+        {
+          "field_id": 2,
+          "flight_id": 3,
+          "inspected_on": "2026-08-29",
+          "agronomist_name": "Учебный агроном",
+          "moisture_pct": 45.0,
+          "assessment": "хорошо",
+          "recommendation": null,
+          "id": 2,
+          "code": "АКТ-00002"
+        }
+      ],
+      "total": 2,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/drones": {
+      "items": [
+        {
+          "id": 1,
+          "code": "ДЕМО-БПЛА",
+          "name": "Учебный дрон",
+          "flights_count": 3,
+          "flight_minutes": 180.0,
+          "cancelled_share": 0.0
+        }
+      ],
+      "total": 1,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/analytics/risks?as_of=2026-08-31": {
+      "items": [
+        {
+          "field_id": 1,
+          "score": 100,
+          "level": "high",
+          "coverage": 0.9,
+          "as_of": "2026-08-31",
+          "warning": null,
+          "factors": [
+            {
+              "code": "low_ndvi",
+              "value": 100.0,
+              "weight": 30,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ndvi_drop",
+              "value": 100.0,
+              "weight": 25,
+              "reason": "Доступно"
+            },
+            {
+              "code": "issue_share",
+              "value": 100.0,
+              "weight": 20,
+              "reason": "Доступно"
+            },
+            {
+              "code": "overdue",
+              "value": 100.0,
+              "weight": 15,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ground",
+              "value": null,
+              "weight": 10,
+              "reason": "Нет данных"
+            }
+          ]
+        },
+        {
+          "field_id": 2,
+          "score": 0,
+          "level": "low",
+          "coverage": 0.65,
+          "as_of": "2026-08-31",
+          "warning": null,
+          "factors": [
+            {
+              "code": "low_ndvi",
+              "value": 0.0,
+              "weight": 30,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ndvi_drop",
+              "value": null,
+              "weight": 25,
+              "reason": "Нет данных"
+            },
+            {
+              "code": "issue_share",
+              "value": 0.0,
+              "weight": 20,
+              "reason": "Доступно"
+            },
+            {
+              "code": "overdue",
+              "value": 0,
+              "weight": 15,
+              "reason": "Доступно"
+            },
+            {
+              "code": "ground",
+              "value": null,
+              "weight": 10,
+              "reason": "Нет данных"
+            }
+          ]
+        }
+      ],
+      "total": 2,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/analytics/comparison?as_of=2026-08-31": {
+      "items": [
+        {
+          "inspection_id": 1,
+          "field_id": 1,
+          "flight_id": 2,
+          "match_type": "explicit",
+          "days_apart": 1
+        },
+        {
+          "inspection_id": 2,
+          "field_id": 2,
+          "flight_id": 3,
+          "match_type": "explicit",
+          "days_apart": 1
+        }
+      ],
+      "total": 2,
+      "limit": 100,
+      "offset": 0
+    },
+    "GET /api/v1/recommendations?as_of=2026-08-31": {
+      "items": [
+        {
+          "field_id": 1,
+          "rule": "review_risk",
+          "reason": "Высокий учебный рейтинг риска",
+          "evidence_ids": [],
+          "action": "Проверить поле",
+          "requires_confirmation": true
+        },
+        {
+          "field_id": 1,
+          "rule": "retake",
+          "reason": "Фрагмент требует пересъёмки",
+          "evidence_ids": [
+            3
+          ],
+          "action": "Повторить съёмку",
+          "requires_confirmation": true
+        },
+        {
+          "field_id": 1,
+          "rule": "overdue",
+          "reason": "Срок поручения истёк",
+          "evidence_ids": [
+            1
+          ],
+          "action": "Проверить срок и статус",
+          "requires_confirmation": true
+        }
+      ],
+      "total": 3,
+      "limit": 100,
+      "offset": 0
+    }
+  },
+  "error_examples": {
+    "401": {
+      "code": "unauthorized",
+      "message": "Требуется вход",
+      "details": {}
+    },
+    "404": {
+      "code": "not_found",
+      "message": "Поле не найдено",
+      "details": {}
+    }
+  }
+}

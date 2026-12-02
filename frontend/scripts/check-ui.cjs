@@ -1,0 +1,53 @@
+const {chromium,expect}=require('@playwright/test');
+(async()=>{
+const password=process.env.API_PASSWORD;
+if (!password) throw Error('Set API_PASSWORD and API_LOGIN for an isolated PostgreSQL copy with original CSV.');
+const browser=await chromium.launch({headless:true});
+const page=await browser.newPage({viewport:{width:1440,height:1000}});
+try {
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+await page.goto(process.env.UI_BASE_URL || 'http://127.0.0.1:5173');
+await page.getByLabel('Логин',{exact:true}).fill(process.env.API_LOGIN || 'api_operator');
+await page.getByLabel('Пароль',{exact:true}).fill(password);
+await page.getByRole('button',{name:'Войти',exact:true}).click();
+await expect(page.getByRole('button',{name:'Выйти',exact:true})).toBeVisible();
+await expect(page.getByText(/^1\s?920$/)).toBeVisible();
+console.log('PASS real PostgreSQL login and dashboard');
+await page.getByRole('button',{name:'Рекомендации',exact:true}).click();
+await expect(page.locator('.recommendation-card')).toHaveCount(20);
+await page.getByRole('button',{name:'Далее',exact:true}).click();
+await expect(page.getByText(/^21–40 из /)).toBeVisible();
+const total=Number((await page.getByText(/^21–40 из /).textContent()).split(' из ')[1]);
+for(let offset=40;offset<total;offset+=20){await page.getByRole('button',{name:'Далее',exact:true}).click();await expect(page.getByText(new RegExp(`^${offset+1}–${Math.min(offset+20,total)} из `))).toBeVisible();}
+await expect(page.getByRole('button',{name:'Далее',exact:true})).toBeDisabled();
+console.log('PASS all recommendation pages, total='+total);
+await page.getByLabel('Дата среза',{exact:true}).fill('31.02.2026');
+await page.getByRole('button',{name:'Применить',exact:true}).click();
+await expect(page.getByRole('alert')).toContainText('Введите существующую дату');
+await page.getByLabel('Дата среза',{exact:true}).fill('01.01.2020');
+await page.getByRole('button',{name:'Применить',exact:true}).click();
+await expect(page.getByRole('heading',{name:'Рекомендаций для отображения нет'})).toBeVisible();
+await page.getByLabel('Дата среза',{exact:true}).fill('31.08.2026');
+await page.getByRole('button',{name:'Применить',exact:true}).click();
+await expect(page.getByText(/^1–20 из /)).toBeVisible();
+console.log('PASS date validation, empty slice and pagination reset');
+await page.getByRole('button',{name:'Поля',exact:true}).click();
+await expect(page.locator('tbody tr')).toHaveCount(18);
+await page.locator('tbody tr button').first().click();
+await page.getByRole('button',{name:'История NDVI',exact:true}).click();
+await expect(page.locator('.ndvi-chart')).toBeVisible();
+await page.getByRole('button',{name:'События',exact:true}).click();
+await expect(page.getByRole('heading',{name:'История событий',exact:true})).toBeVisible();
+await expect(page.locator('.field-timeline__item').first()).toBeVisible();
+console.log('PASS fields, details, NDVI and timeline navigation');
+await page.getByRole('button',{name:'Мероприятия',exact:true}).click();
+await expect(page.locator('.ops-table-scroll tbody tr')).toHaveCount(20);
+await page.getByRole('button',{name:'Далее',exact:true}).click();
+await expect(page.getByText('21–40 из 410')).toBeVisible();
+await page.getByRole('button',{name:'Выйти',exact:true}).click();
+await expect(page.getByRole('heading',{name:'Вход в систему'})).toBeVisible();
+console.log('PASS tasks pagination and logout');
+if(errors.length)throw Error(errors.join('\n'));
+console.log('PASS no JavaScript page errors');
+} finally { await browser.close(); }
+})().catch(e=>{console.error(e.message);process.exit(1)});

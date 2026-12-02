@@ -1,0 +1,145 @@
+/* Opt-in: use only an isolated PostgreSQL copy. Creates records; IDs are logged for cleanup. */
+const { chromium, expect } = require('@playwright/test');
+const fs = require('node:fs');
+async function main() {
+  if (process.env.UI_ALLOW_WRITES !== '1') throw Error('Set UI_ALLOW_WRITES=1 only for an isolated test database.');
+  const passwords = { operator: process.env.UI_OPERATOR_PASSWORD, agronomist: process.env.UI_AGRONOMIST_PASSWORD };
+  if (!passwords.operator || !passwords.agronomist) throw Error('Set both UI_OPERATOR_PASSWORD and UI_AGRONOMIST_PASSWORD.');
+  const root = process.env.UI_BASE_URL || 'http://127.0.0.1:5173';
+  const browser = await chromium.launch({ headless: true });
+  const ledger = { flights: [], image_records: [], observations: [], observation_issues: [], action_tasks: [], ground_inspections: [] };
+  const saveLedger = () => { if (process.env.UI_CREATED_RECORDS) fs.writeFileSync(process.env.UI_CREATED_RECORDS, JSON.stringify(ledger)); };
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: 'UTC' });
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  const base = '/api/v1';
+  async function signIn(role) {
+    await page.goto(root);
+    await page.getByLabel('Логин', { exact: true }).fill(process.env[`UI_${role.toUpperCase()}_LOGIN`] || `api_${role}`);
+    await page.getByLabel('Пароль', { exact: true }).fill(passwords[role]);
+    await page.getByRole('button', { name: 'Войти', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Выйти', exact: true })).toBeVisible();
+  }
+  async function section(name) { await page.getByRole('button', { name, exact: true }).click(); }
+  async function post(path, table, action) {
+    const responsePromise = page.waitForResponse(r => r.url().endsWith(base + path) && r.request().method() === 'POST');
+    await action(); const response = await responsePromise;
+    if (response.status() !== 201) throw Error(`POST ${path} failed with ${response.status()}`);
+    const row = await response.json(); ledger[table].push(row.id);
+    if (table === 'observations') ledger.observation_issues.push(...row.issue_ids);
+    saveLedger(); return row;
+  }
+  async function patch(path, action) {
+    const pending = page.waitForResponse(r => r.url().endsWith(base + path) && r.request().method() === 'PATCH');
+    await action(); const response = await pending;
+    if (response.status() !== 200) throw Error(`PATCH ${path} failed with ${response.status()}`);
+    return response.json();
+  }
+  const confirm = () => page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+  try {
+    await signIn('operator');
+    await section('Мероприятия');
+    await expect(page.getByRole('heading', { name: 'Поручения', exact: true }).last()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Создать поручение', exact: true })).toHaveCount(0);
+    await section('Полёты');
+    await page.getByRole('button', { name: 'Создать рейс', exact: true }).click();
+    await page.getByLabel('Поле', { exact: true }).selectOption({ index: 1 });
+    const field = await page.getByLabel('Поле', { exact: true }).inputValue();
+    await page.getByLabel('Дрон', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('Пилот', { exact: true }).selectOption({ index: 1 });
+    const start = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 16);
+    const end = new Date(Date.now() - 2 * 3600000).toISOString().slice(0, 16);
+    await page.getByLabel('Начало рейса', { exact: true }).fill(start);
+    await page.getByLabel('Конец рейса', { exact: true }).fill(end);
+    const flight = await post('/flights', 'flights', confirm);
+    await expect(page.getByRole('heading', { name: `Карточка ${flight.code}`, exact: true })).toBeVisible();
+    const imagePath = `ui-test/${Date.now()}.tif`;
+    await page.getByLabel('Путь файла снимка', { exact: true }).fill(imagePath);
+    await page.getByLabel('Время съёмки', { exact: true }).fill(start);
+    const image = await post(`/flights/${flight.id}/images`, 'image_records', confirm);
+    await expect(page.getByRole('button', { name: `Добавить наблюдение к снимку ${image.id}`, exact: true })).toBeVisible();
+    await page.getByLabel('Путь файла снимка', { exact: true }).fill(imagePath);
+    await page.getByLabel('Время съёмки', { exact: true }).fill(start);
+    const duplicate = page.waitForResponse(r => r.url().endsWith(`/flights/${flight.id}/images`) && r.request().method() === 'POST');
+    await confirm();
+    if ((await duplicate).status() !== 409) throw Error('Duplicate image must return 409');
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByLabel('Путь файла снимка', { exact: true })).toHaveValue(imagePath);
+    console.log('PASS conflict message and preservation of entered values');
+    await page.getByRole('button', { name: `Добавить наблюдение к снимку ${image.id}`, exact: true }).click();
+    await page.getByLabel('Код фрагмента', { exact: true }).fill('UI-WORKFLOW');
+    await page.getByLabel('NDVI (от −1 до 1)', { exact: true }).fill('0.2');
+    await page.getByLabel('Площадь фрагмента, га', { exact: true }).fill('1');
+    await page.getByLabel('Типы проблем (если есть)', { exact: true }).selectOption('water_stress');
+    const observation = await post('/observations', 'observations', confirm);
+    await expect(page.getByRole('heading', { name: `Карточка №${observation.id}`, exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: new RegExp('Подтвердить устранение') })).toHaveCount(0);
+    console.log('PASS operator creates flight, image and observation; agronomist actions hidden');
+    await page.getByRole('button', { name: 'Выйти', exact: true }).click();
+    await signIn('agronomist');
+    await section('Полёты');
+    await expect(page.getByRole('heading', { name: 'Журнал рейсов', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Создать рейс', exact: true })).toHaveCount(0);
+    await section('Мероприятия');
+    await page.getByRole('button', { name: 'Создать поручение', exact: true }).click();
+    await page.getByLabel('Поле для новой записи', { exact: true }).selectOption(field);
+    await page.getByLabel('Основания поручения', { exact: true }).selectOption(String(observation.issue_ids[0]));
+    await page.getByLabel('Действие', { exact: true }).fill('Проверка рабочего сценария UI');
+    await page.getByLabel('Срок выполнения', { exact: true }).fill(new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+    const task = await post('/tasks', 'action_tasks', confirm);
+    await page.getByRole('button', { name: 'В работу', exact: true }).click();
+    await patch(`/tasks/${task.id}/status`, confirm);
+    await page.getByRole('button', { name: 'Закрыть поручение', exact: true }).click();
+    await confirm();
+    if (!await page.getByLabel('Результат выполнения', { exact: true }).evaluate(el => el.validity.valueMissing)) throw Error('Closure must require result');
+    await page.getByLabel('Результат выполнения', { exact: true }).fill('Осмотр завершён, нужна отдельная проверка проблемы');
+    await patch(`/tasks/${task.id}/status`, confirm);
+    await expect(page.getByText('Поручение завершено; дальнейшие переходы недоступны.')).toBeVisible();
+    await expect(page.getByText(/В работе → Закрыто/)).toBeVisible();
+    await page.getByRole('button', { name: 'К списку', exact: true }).click();
+    await page.getByRole('button', { name: 'Создать поручение', exact: true }).click();
+    await page.getByLabel('Поле для новой записи', { exact: true }).selectOption(field);
+    await page.getByLabel('Основания поручения', { exact: true }).selectOption(String(observation.issue_ids[0]));
+    await page.getByLabel('Действие', { exact: true }).fill('Проверка отмены поручения');
+    await page.getByLabel('Срок выполнения', { exact: true }).fill(new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10));
+    const cancelledTask = await post('/tasks', 'action_tasks', confirm);
+    await page.getByRole('button', { name: 'Отменить поручение', exact: true }).click();
+    await page.getByLabel('Комментарий к переходу', { exact: true }).fill('Работа больше не требуется');
+    await patch(`/tasks/${cancelledTask.id}/status`, confirm);
+    await expect(page.getByText(/Назначено → Отменено/)).toBeVisible();
+    console.log('PASS cancellation with reason in history');
+    await page.getByRole('button', { name: `Подтвердить устранение №${observation.issue_ids[0]}`, exact: true }).click();
+    await patch(`/issues/${observation.issue_ids[0]}/resolve`, confirm);
+    await expect(page.getByText(new RegExp(`Проблема №${observation.issue_ids[0]}.*Устранена`))).toBeVisible();
+    console.log('PASS task creation, status history, required closure result and separate issue resolution');
+    await section('Наземные обходы');
+    await page.getByRole('button', { name: 'Создать обход', exact: true }).click();
+    await page.getByLabel('Поле для новой записи', { exact: true }).selectOption(field);
+    await page.getByLabel('Связанный рейс (необязательно)', { exact: true }).selectOption(String(flight.id));
+    await page.getByLabel('Дата обхода', { exact: true }).fill(new Date().toISOString().slice(0, 10));
+    await page.getByLabel('Агроном', { exact: true }).selectOption({ index: 1 });
+    await page.getByLabel('Оценка состояния', { exact: true }).fill('Состояние нормальное');
+    await post('/inspections', 'ground_inspections', confirm);
+    await section('Сверка');
+    await expect(page.getByRole('heading', { name: 'Сопоставление обходов и рейсов', exact: true })).toBeVisible();
+    await expect(page.locator('.ops-table-scroll tbody tr')).toHaveCount(20);
+    await section('Дроны');
+    await expect(page.locator('.ops-table-scroll tbody tr')).toHaveCount(9);
+    await section('Аналитика');
+    await expect(page.locator('.risk-card')).toHaveCount(18);
+    await section('Наблюдения');
+    await section('Проблемы');
+    await expect(page.getByRole('heading', { name: 'Проблемы наблюдений', exact: true })).toBeVisible();
+    await page.getByLabel('Фильтр по состоянию', { exact: true }).selectOption('resolved');
+    await expect(page.getByRole('button', { name: `Открыть запись ${observation.issue_ids[0]}`, exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2)) throw Error('Page overflows narrow viewport');
+    if (process.env.UI_SCREENSHOT) await page.screenshot({ path: process.env.UI_SCREENSHOT, fullPage: true });
+    if (errors.length) throw Error(errors.join('\n'));
+    console.log('PASS inspection form, comparison, drones, risks, issue filter, narrow viewport and no JavaScript errors');
+  } finally {
+    if (process.env.UI_SCREENSHOT) await page.screenshot({ path: process.env.UI_SCREENSHOT, fullPage: true });
+    saveLedger(); console.log('Created test IDs (cleanup required): ' + JSON.stringify(ledger));
+    await browser.close();
+  }
+}
+main().catch(e => { console.error(e.message); process.exitCode = 1; });

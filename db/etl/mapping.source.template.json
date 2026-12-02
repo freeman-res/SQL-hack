@@ -1,0 +1,83 @@
+{
+  "source_label": "ORIGINAL ARCHIVE — MAPPING NOT VERIFIED; COMPLETE AFTER RECEIVING CSV",
+  "columns": {
+    "flights": {
+      "code": "Код вылета для сопоставления документов",
+      "field_name": null,
+      "farm_name": null,
+      "field_code": null,
+      "crop_name": null,
+      "field_area_ha": null,
+      "drone_code": null,
+      "drone_name": null,
+      "pilot_name": null,
+      "started_at": null,
+      "status": null,
+      "ended_at": null,
+      "route_code": null,
+      "shift": null,
+      "report_code": null,
+      "dispatcher_note": null,
+      "reported_image_count": null
+    },
+    "observations": {
+      "flight_code": "Код вылета по рапорту",
+      "file_path": "Загруженный файл кадра",
+      "captured_at": null,
+      "fragment_code": "Участок на изображении",
+      "quality": null,
+      "issue_name": null,
+      "control_priority": null,
+      "archive_folder": null,
+      "area_ha": null,
+      "ndvi": null,
+      "field_name": null,
+      "farm_name": null,
+      "pilot_name": null
+    },
+    "tasks": {
+      "code": "Номер поручения отдела",
+      "field_name": null,
+      "farm_name": null,
+      "author_name": "Кто поставил задачу",
+      "action": null,
+      "priority": null,
+      "created_at": null,
+      "due_date": null,
+      "status": null,
+      "flight_code": null,
+      "file_path": null,
+      "fragment_code": null,
+      "issue_name": null,
+      "closed_on": null,
+      "result": null
+    },
+    "inspections": {
+      "code": null,
+      "field_name": null,
+      "farm_name": null,
+      "agronomist_name": null,
+      "inspected_on": null,
+      "flight_code": null,
+      "growth_stage": null,
+      "moisture_pct": null,
+      "assessment": null,
+      "recommendation": null
+    }
+  },
+  "normal_labels": [],
+  "issue_types": {},
+  "values": {
+    "flight_status": {},
+    "task_status": {},
+    "quality": {},
+    "control_priority": {},
+    "priority": {}
+  },
+  "date_formats": [
+    "%Y-%m-%d"
+  ],
+  "timestamp_formats": [],
+  "naive_timestamp_timezone": null,
+  "derived": {}
+}

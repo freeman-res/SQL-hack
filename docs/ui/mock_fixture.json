@@ -1,0 +1,8 @@
+{
+  "_note": "Иллюстративные данные только для разработки интерфейса. Не являются строками исходных CSV.",
+  "field": {"id": 1, "code": "ДЕМО-01", "name": "Учебное поле", "farm_name": "Демонстрационное хозяйство", "crop_name": "Пшеница", "area_ha": 10.0},
+  "flight": {"id": 1, "code": "РЕЙС-00001", "field_id": 1, "drone_code": "ДЕМО-БПЛА", "pilot_name": "Учебный пилот", "started_at": "2026-08-20T10:00:00Z", "ended_at": "2026-08-20T11:00:00Z", "status": "completed"},
+  "observation": {"id": 1, "image_id": 1, "flight_id": 1, "field_id": 1, "fragment_code": "A1", "ndvi": 0.2, "quality": "usable", "issue_ids": [1]},
+  "task": {"id": 1, "code": "АП-00001", "field_id": 1, "issue_ids": [1], "action": "Проверить влажность почвы", "priority": "high", "status": "assigned", "due_date": "2026-12-02", "closed_on": null},
+  "risk": {"field_id": 1, "score": 75, "level": "high", "coverage": 0.4, "as_of": "2026-08-31", "factors": [{"code": "low_ndvi", "value": 100, "weight": 30, "reason": "Доступно"}, {"code": "ndvi_drop", "value": null, "weight": 25, "reason": "Нет данных"}, {"code": "issue_share", "value": null, "weight": 20, "reason": "Нет данных"}, {"code": "overdue", "value": null, "weight": 15, "reason": "Нет данных"}, {"code": "ground", "value": 0, "weight": 10, "reason": "Доступно"}]}
+}
