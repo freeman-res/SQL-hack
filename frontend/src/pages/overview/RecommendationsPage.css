@@ -1,3 +1,92 @@
+.recommendations-page__filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+  min-width: 0;
+}
+
+.recommendations-page__filters > .field-search {
+  flex: 1 1 320px;
+  min-width: 0;
+  max-width: 560px;
+}
+
+.recommendations-page__filters .field-search__control {
+  height: 46px;
+  min-height: 46px;
+  box-sizing: border-box;
+}
+
+.recommendations-page__filters .field-search__control input {
+  height: 44px;
+  box-sizing: border-box;
+  padding: 10px 14px;
+}
+
+.recommendations-page__rule {
+  display: grid;
+  flex: 1 1 240px;
+  gap: 8px;
+  min-width: 0;
+  max-width: 320px;
+  margin: 0;
+  color: #657060;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.recommendations-page__rule select {
+  width: 100%;
+  min-width: 0;
+  height: 46px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #293628;
+  font: inherit;
+  cursor: pointer;
+}
+
+.recommendations-page__rule select:focus-visible {
+  outline: 2px solid #6a8651;
+  outline-offset: 2px;
+}
+
+.recommendations-page__reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  height: 46px;
+  box-sizing: border-box;
+  margin-left: auto;
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recommendations-page__reset:hover {
+  border-color: #bccbb1;
+  background: #edf3e6;
+}
+
+.recommendations-page__reset:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
 .recommendations-list {
   display: grid;
   gap: 16px;
@@ -57,6 +146,21 @@
   color: #657060;
   font-size: 13px;
   line-height: 1.6;
+}
+
+.recommendations-page__pagination {
+  margin-top: 20px;
+}
+
+@media (max-width: 760px) {
+  .recommendations-page__filters > .field-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .recommendations-page__rule {
+    max-width: none;
+  }
 }
 
 @media (max-width: 600px) {

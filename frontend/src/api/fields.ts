@@ -1,4 +1,5 @@
 import type { ProtectedApi } from "./ApiContext";
+import { allRows } from "./pagination";
 import type {
   Field,
   FieldTimelineEvent,
@@ -11,6 +12,8 @@ interface GetFieldsOptions {
   offset?: number;
   farmId?: number;
 }
+
+export type FieldSearchOption = Pick<Field, "id" | "name" | "code">;
 
 function checkFieldId(fieldId: number): void {
   if (!Number.isSafeInteger(fieldId)) {
@@ -102,4 +105,29 @@ export function getFieldTimeline(
     `/fields/${encodeURIComponent(String(fieldId))}/timeline`,
     signal,
   );
+}
+
+export async function getFieldSearchOptions(
+  api: ProtectedApi,
+  signal?: AbortSignal,
+): Promise<FieldSearchOption[]> {
+  const rows = await allRows(api, "/fields", signal);
+
+  return rows.map((row): FieldSearchOption => {
+    if (
+      !Number.isSafeInteger(row.id) ||
+      typeof row.name !== "string" ||
+      typeof row.code !== "string"
+    ) {
+      throw new Error(
+        "Справочник полей содержит запись неподдерживаемого формата.",
+      );
+    }
+
+    return {
+      id: row.id,
+      name: row.name,
+      code: row.code,
+    };
+  });
 }

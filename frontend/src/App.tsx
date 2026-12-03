@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import Layout from "./components/Layout";
+import type { RecordListState } from "./components/RecordList";
 import LoginPage from "./pages/auth/LoginPage";
 import DashboardPage from "./pages/overview/DashboardPage";
 import RisksPage from "./pages/overview/RisksPage";
@@ -9,20 +10,27 @@ import FieldDetailsPage from "./pages/fields/FieldDetailsPage";
 import FieldNdviPage from "./pages/fields/FieldNdviPage";
 import FieldTimelinePage from "./pages/fields/FieldTimelinePage";
 import OperationsPage from "./pages/operations/OperationsPage";
+import TasksPage from "./pages/tasks/TasksPage";
 import { ApiContext } from "./api/ApiContext";
 import type { ProtectedApi } from "./api/ApiContext";
-import { apiRequest } from "./api/client";
+import { apiBlobRequest, apiRequest, apiUpload } from "./api/client";
 import type { AuthSession } from "./api/auth";
+import { DEFAULT_AS_OF } from "./api/overview";
+import type { RecommendationFilters, RiskFilters } from "./api/overview";
 import type { Section } from "./sections";
 import { subsections } from "./subsections";
 import type { Subsection } from "./subsections";
 import "./App.css";
 
+const roleLabels: Record<string, string> = {
+  operator: "Оператор",
+  agronomist: "Агроном",
+  admin: "Администратор",
+  engineer: "Инженер",
+};
+
 export default function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
-
-  const [previewApi, setPreviewApi] = useState<ProtectedApi | null>(null);
-
   const [activeSection, setActiveSection] = useState<Section>("Обзор");
 
   const [activeSubsection, setActiveSubsection] = useState<Subsection>(
@@ -30,6 +38,34 @@ export default function App() {
   );
 
   const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null);
+  const [selectedFlightId, setSelectedFlightId] = useState<number | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+
+  const [flightListState, setFlightListState] = useState<RecordListState>({
+    offset: 0,
+    field: "",
+    status: "",
+  });
+
+  const [taskListState, setTaskListState] = useState<RecordListState>({
+    offset: 0,
+    field: "",
+    status: "",
+  });
+
+  const [riskFilters, setRiskFilters] = useState<RiskFilters>({
+    asOf: DEFAULT_AS_OF,
+    fieldId: null,
+    offset: 0,
+  });
+
+  const [recommendationFilters, setRecommendationFilters] =
+    useState<RecommendationFilters>({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      rule: "",
+      offset: 0,
+    });
 
   const httpApi = useMemo<ProtectedApi | null>(() => {
     if (!session) {
@@ -38,22 +74,53 @@ export default function App() {
 
     const token = session.accessToken;
 
+    function onUnauthorized() {
+      setSession((current) =>
+        current?.accessToken === token ? null : current,
+      );
+    }
+
     return {
       roles: session.user.roles,
-      write<T>(path: string, method: "POST" | "PATCH", body: unknown): Promise<T> {
-        return apiRequest<T>(path, { token, method, body, onUnauthorized: () => {
-          setSession(current => current?.accessToken === token ? null : current);
-        } });
+
+      write<T>(
+        path: string,
+        method: "POST" | "PATCH",
+        body: unknown,
+      ): Promise<T> {
+        return apiRequest<T>(path, {
+          token,
+          method,
+          body,
+          onUnauthorized,
+        });
       },
+
+      upload<T>(
+        path: string,
+        body: FormData,
+        signal?: AbortSignal,
+      ): Promise<T> {
+        return apiUpload<T>(path, body, {
+          token,
+          signal,
+          onUnauthorized,
+        });
+      },
+
+      getBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+        return apiBlobRequest(path, {
+          token,
+          signal,
+          onUnauthorized,
+        });
+      },
+
       get<T>(path: string, signal?: AbortSignal): Promise<T> {
         return apiRequest<T>(path, {
           token,
           signal,
-          onUnauthorized: () => {
-            setSession((current) =>
-              current?.accessToken === token ? null : current,
-            );
-          },
+          onUnauthorized,
         });
       },
     };
@@ -90,29 +157,44 @@ export default function App() {
   function resetNavigation() {
     setActiveSection("Обзор");
     setActiveSubsection(subsections["Обзор"][0]);
+
     setSelectedFieldId(null);
+    setSelectedFlightId(null);
+    setSelectedTaskId(null);
+
+    setFlightListState({
+      offset: 0,
+      field: "",
+      status: "",
+    });
+
+    setTaskListState({
+      offset: 0,
+      field: "",
+      status: "",
+    });
+
+    setRiskFilters({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      offset: 0,
+    });
+
+    setRecommendationFilters({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      rule: "",
+      offset: 0,
+    });
   }
 
   function handleAuthenticated(nextSession: AuthSession) {
-    setPreviewApi(null);
     resetNavigation();
     setSession(nextSession);
   }
 
-  async function handlePreview() {
-    if (!import.meta.env.DEV) {
-      return;
-    }
-
-    const module = await import("./api/previewApi");
-
+  function handleLogout() {
     setSession(null);
-    resetNavigation();
-    setPreviewApi(module.previewApi);
-  }
-
-  function handleExitPreview() {
-    setPreviewApi(null);
     resetNavigation();
   }
 
@@ -164,10 +246,21 @@ export default function App() {
           return <DashboardPage />;
 
         case "Риски":
-          return <RisksPage />;
+          return (
+            <RisksPage
+              serverFiltering
+              filters={riskFilters}
+              onFiltersChange={setRiskFilters}
+            />
+          );
 
         case "Рекомендации":
-          return <RecommendationsPage />;
+          return (
+            <RecommendationsPage
+              filters={recommendationFilters}
+              onFiltersChange={setRecommendationFilters}
+            />
+          );
       }
     }
 
@@ -178,13 +271,13 @@ export default function App() {
 
       if (selectedFieldId === null) {
         return (
-          <section className="fields-state">
+          <section className="selection-state">
             <h2>Выберите поле</h2>
 
             <p>Откройте список полей и нажмите на название нужного поля.</p>
 
             <button
-              className="fields-button"
+              className="selection-state__button"
               type="button"
               onClick={handleBackToFields}
             >
@@ -213,54 +306,64 @@ export default function App() {
       );
     }
 
-    return <OperationsPage key={`${activeSection}-${activeSubsection}`} section={activeSection} subsection={activeSubsection} />;
-  }
+    if (activeSection === "Мероприятия") {
+      return (
+        <TasksPage
+          subsection={activeSubsection}
+          selectedTaskId={selectedTaskId}
+          onSelectedTaskChange={setSelectedTaskId}
+          listState={taskListState}
+          onListStateChange={setTaskListState}
+          onSubsectionChange={setActiveSubsection}
+        />
+      );
+    }
 
-  const isPreview = import.meta.env.DEV && previewApi !== null;
-
-  const api = isPreview ? previewApi : httpApi;
-
-  if (!api) {
     return (
-      <LoginPage
-        onAuthenticated={handleAuthenticated}
-        onPreview={import.meta.env.DEV ? handlePreview : undefined}
+      <OperationsPage
+        key={
+          activeSection === "Полёты"
+            ? activeSection
+            : `${activeSection}-${activeSubsection}`
+        }
+        section={activeSection}
+        subsection={activeSubsection}
+        selectedFlightId={selectedFlightId}
+        onSelectedFlightChange={setSelectedFlightId}
+        flightListState={flightListState}
+        onFlightListStateChange={setFlightListState}
+        onFlightSubsectionChange={setActiveSubsection}
       />
     );
   }
 
+  if (!session || !httpApi) {
+    return <LoginPage onAuthenticated={handleAuthenticated} />;
+  }
+
+  const topBar = (
+    <div className="session-bar">
+      <span>
+        {session.user.login} ·{" "}
+        {session.user.roles.map((role) => roleLabels[role] ?? role).join(", ")}
+      </span>
+
+      <button type="button" onClick={handleLogout}>
+        Выйти
+      </button>
+    </div>
+  );
+
   return (
-    <ApiContext.Provider value={api}>
+    <ApiContext.Provider value={httpApi}>
       <Layout
         activeSection={activeSection}
         activeSubsection={activeSubsection}
         onSectionChange={handleSectionChange}
         onSubsectionChange={setActiveSubsection}
+        topBar={topBar}
       >
-        {isPreview && (
-          <div className="preview-notice">
-            <span>
-              Демонстрационный просмотр · данные из JSON, срез 31.08.2026
-            </span>
-
-            <button type="button" onClick={handleExitPreview}>
-              Вернуться ко входу
-            </button>
-          </div>
-        )}
-
-        {!isPreview && session && (
-          <div className="preview-notice">
-            <span>{session.user.login} · {session.user.roles.map(role => ({ operator: "Оператор", agronomist: "Агроном", admin: "Администратор", engineer: "Инженер" })[role] ?? role).join(", ")}</span>
-            <button type="button" onClick={() => { setSession(null); resetNavigation(); }}>Выйти</button>
-          </div>
-        )}
-        {(activeSection === "Обзор" || (activeSection === "Аналитика" && activeSubsection === "Риски")) && (
-          <p>Показатели ограничены датой среза. Статусы поручений и проблем — текущие;
-            история статусов до импорта CSV неизвестна.</p>
-        )}
         <h1 className="page-content__title">{activeSubsection}</h1>
-
         {renderPage()}
       </Layout>
     </ApiContext.Provider>

@@ -1,17 +1,27 @@
-import { useEffect, useState } from "react";
-import { useApi } from "../../api/useApi";
-import { DEFAULT_AS_OF, getDashboard } from "../../api/overview";
-import type { DashboardResponse } from "../../api/types";
+import { useState } from "react";
+import {
+  DEFAULT_AS_OF,
+  getDashboardPath,
+  getRisksPath,
+} from "../../api/overview";
+import type { RiskFilters } from "../../api/overview";
+import type {
+  DashboardResponse,
+  FieldRisk,
+  PaginatedResponse,
+} from "../../api/types";
+import { useResource } from "../../api/useResource";
 import DateSliceInput from "../../components/DateSliceInput";
+import FieldSearch from "../../components/FieldSearch";
 import RiskFactors from "./RiskFactors";
 import "./DashboardPage.css";
 import "./RisksPage.css";
 
-type RisksState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "empty" }
-  | { status: "success"; data: DashboardResponse };
+interface RisksPageProps {
+  serverFiltering?: boolean;
+  filters?: RiskFilters;
+  onFiltersChange?: (filters: RiskFilters) => void;
+}
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("ru-RU", {
@@ -55,76 +65,109 @@ function getRiskClass(level: string): string {
   }
 }
 
-export default function RisksPage() {
-  const api = useApi();
-
-  const [asOf, setAsOf] = useState(DEFAULT_AS_OF);
-
-  const [state, setState] = useState<RisksState>({
-    status: "loading",
+export default function RisksPage({
+  serverFiltering = false,
+  filters,
+  onFiltersChange,
+}: RisksPageProps) {
+  const [localFilters, setLocalFilters] = useState<RiskFilters>({
+    asOf: DEFAULT_AS_OF,
+    fieldId: null,
+    offset: 0,
   });
 
   const [requestNumber, setRequestNumber] = useState(0);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const currentFilters = filters && onFiltersChange ? filters : localFilters;
 
-    async function loadRisks() {
-      setState({ status: "loading" });
-
-      try {
-        const data = await getDashboard(api, asOf, controller.signal);
-
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        if (data == null || data.risks.length === 0) {
-          setState({ status: "empty" });
-          return;
-        }
-
-        setState({ status: "success", data });
-      } catch (error: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        setState({
-          status: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Не удалось загрузить оценки риска.",
-        });
-      }
-    }
-
-    void loadRisks();
-
-    return () => {
-      controller.abort();
+  function changeFilters(patch: Partial<RiskFilters>) {
+    const nextFilters = {
+      ...currentFilters,
+      ...patch,
     };
-  }, [api, asOf, requestNumber]);
+
+    if (filters && onFiltersChange) {
+      onFiltersChange(nextFilters);
+    } else {
+      setLocalFilters(nextFilters);
+    }
+  }
+
+  const path = serverFiltering
+    ? getRisksPath(currentFilters)
+    : getDashboardPath(currentFilters.asOf);
+
+  const { data, error, loading } = useResource<
+    DashboardResponse | PaginatedResponse<FieldRisk> | null
+  >(path, requestNumber);
+
+  const page =
+    data &&
+    typeof data === "object" &&
+    "items" in data &&
+    Array.isArray(data.items)
+      ? data
+      : null;
+
+  const dashboard =
+    data &&
+    typeof data === "object" &&
+    "risks" in data &&
+    Array.isArray(data.risks)
+      ? data
+      : null;
+
+  const responseError =
+    !loading && !error && data != null && (serverFiltering ? !page : !dashboard)
+      ? "Источник вернул неподдерживаемый формат ответа рисков."
+      : null;
+
+  const errorMessage = error ?? responseError;
+
+  const risks = serverFiltering
+    ? (page?.items ?? [])
+    : (dashboard?.risks ?? []);
+
+  const empty = !loading && !errorMessage && risks.length === 0;
 
   function handleRetry() {
     setRequestNumber((current) => current + 1);
   }
 
   function handleApplyDate(nextDate: string) {
-    if (nextDate !== asOf) {
-      setState({ status: "loading" });
-      setAsOf(nextDate);
+    if (nextDate !== currentFilters.asOf) {
+      changeFilters({
+        asOf: nextDate,
+        offset: 0,
+      });
     }
+  }
+
+  function handleFieldChange(fieldId: number | null) {
+    changeFilters({
+      fieldId,
+      offset: 0,
+    });
   }
 
   return (
     <div className="dashboard">
       <div className="dashboard__meta">
-        <DateSliceInput key={asOf} value={asOf} onApply={handleApplyDate} />
+        <DateSliceInput
+          key={currentFilters.asOf}
+          value={currentFilters.asOf}
+          onApply={handleApplyDate}
+        />
       </div>
 
-      {state.status === "loading" && (
+      {serverFiltering && (
+        <FieldSearch
+          value={currentFilters.fieldId}
+          onChange={handleFieldChange}
+        />
+      )}
+
+      {loading && (
         <section
           className="dashboard dashboard__state"
           aria-label="Загрузка оценок риска"
@@ -134,14 +177,14 @@ export default function RisksPage() {
         </section>
       )}
 
-      {state.status === "error" && (
+      {!loading && errorMessage && (
         <section className="dashboard dashboard__state">
           <div role="alert">
             <h2 className="dashboard__section-title">
               Не удалось загрузить риски
             </h2>
 
-            <p className="dashboard__muted">{state.message}</p>
+            <p className="dashboard__muted">{errorMessage}</p>
           </div>
 
           <button
@@ -154,13 +197,27 @@ export default function RisksPage() {
         </section>
       )}
 
-      {state.status === "empty" && (
+      {empty && (
         <section className="dashboard dashboard__state">
           <h2 className="dashboard__section-title">Оценки риска отсутствуют</h2>
 
           <p className="dashboard__muted">
-            Источник не вернул оценки риска для выбранного среза.
+            {serverFiltering && currentFilters.offset > 0
+              ? "На этой странице записей нет. Вернитесь к первой странице."
+              : serverFiltering && currentFilters.fieldId !== null
+                ? "Для выбранного поля и даты оценки риска не найдены."
+                : "Источник не вернул оценки риска для выбранной даты."}
           </p>
+
+          {serverFiltering && currentFilters.offset > 0 && (
+            <button
+              className="dashboard__retry"
+              type="button"
+              onClick={() => changeFilters({ offset: 0 })}
+            >
+              К первой странице
+            </button>
+          )}
 
           <button
             className="dashboard__retry"
@@ -172,69 +229,112 @@ export default function RisksPage() {
         </section>
       )}
 
-      {state.status === "success" && (
-        <>
-          <section aria-labelledby="risks-fields-title">
+      {!loading && !errorMessage && risks.length > 0 && (
+        <section aria-labelledby="risks-fields-title">
+          <div className="risks-results">
             <h2 id="risks-fields-title" className="dashboard__section-title">
               Оценки по полям
             </h2>
 
-            <div className="risks-grid">
-              {state.data.risks.map((risk) => (
-                <article
-                  className="risk-card"
-                  key={risk.field_id}
-                  aria-label={`Оценка риска: поле ID ${risk.field_id}`}
-                >
-                  <div className="risk-card__header">
-                    <h3 className="risk-card__title">
-                      Поле · ID {risk.field_id}
-                    </h3>
+            {serverFiltering && page && (
+              <p className="risks-results__count">
+                Найдено полей:{" "}
+                <strong>{page.total.toLocaleString("ru-RU")}</strong>
+              </p>
+            )}
+          </div>
 
-                    <span
-                      className={`risk-card__level ${getRiskClass(risk.level)}`}
-                    >
-                      {getRiskLabel(risk.level)}
-                    </span>
+          <div className="risks-grid">
+            {risks.map((risk) => (
+              <article
+                className="risk-card"
+                key={risk.field_id}
+                aria-label={`Оценка риска: поле ID ${risk.field_id}`}
+              >
+                <div className="risk-card__header">
+                  <h3 className="risk-card__title">
+                    Поле · ID {risk.field_id}
+                  </h3>
+
+                  <span
+                    className={`risk-card__level ${getRiskClass(risk.level)}`}
+                  >
+                    {getRiskLabel(risk.level)}
+                  </span>
+                </div>
+
+                <p className="risk-card__score">
+                  {risk.score === null ? (
+                    <span className="risk-card__no-score">Нет оценки</span>
+                  ) : (
+                    <>
+                      {risk.score.toLocaleString("ru-RU")}
+                      <span className="risk-card__scale">/ 100</span>
+                    </>
+                  )}
+                </p>
+
+                <dl className="risk-card__details">
+                  <div className="risk-card__detail">
+                    <dt>Покрытие данными</dt>
+                    <dd>{formatCoverage(risk.coverage)}</dd>
                   </div>
 
-                  <p className="risk-card__score">
-                    {risk.score === null ? (
-                      <span className="risk-card__no-score">Нет оценки</span>
-                    ) : (
-                      <>
-                        {risk.score.toLocaleString("ru-RU")}
-                        <span className="risk-card__scale">/ 100</span>
-                      </>
-                    )}
-                  </p>
+                  <div className="risk-card__detail">
+                    <dt>Дата оценки</dt>
+                    <dd>
+                      <time dateTime={risk.as_of}>
+                        {formatDate(risk.as_of)}
+                      </time>
+                    </dd>
+                  </div>
+                </dl>
 
-                  <dl className="risk-card__details">
-                    <div className="risk-card__detail">
-                      <dt>Покрытие данными</dt>
-                      <dd>{formatCoverage(risk.coverage)}</dd>
-                    </div>
+                {risk.warning && (
+                  <p className="risk-card__warning">{risk.warning}</p>
+                )}
 
-                    <div className="risk-card__detail">
-                      <dt>Дата оценки</dt>
-                      <dd>
-                        <time dateTime={risk.as_of}>
-                          {formatDate(risk.as_of)}
-                        </time>
-                      </dd>
-                    </div>
-                  </dl>
+                <RiskFactors factors={risk.factors} />
+              </article>
+            ))}
+          </div>
 
-                  {risk.warning && (
-                    <p className="risk-card__warning">{risk.warning}</p>
-                  )}
+          {serverFiltering && page && (
+            <nav
+              className="risks-pagination"
+              aria-label="Страницы списка рисков"
+            >
+              <button
+                type="button"
+                disabled={page.offset === 0}
+                onClick={() =>
+                  changeFilters({
+                    offset: Math.max(0, page.offset - page.limit),
+                  })
+                }
+              >
+                Назад
+              </button>
 
-                  <RiskFactors factors={risk.factors} />
-                </article>
-              ))}
-            </div>
-          </section>
-        </>
+              <span>
+                {page.offset + 1}–{page.offset + page.items.length} из{" "}
+                {page.total}
+              </span>
+
+              <button
+                type="button"
+                disabled={page.offset + page.items.length >= page.total}
+                onClick={() =>
+                  changeFilters({
+                    offset: page.offset + page.limit,
+                  })
+                }
+              >
+                Далее
+              </button>
+            </nav>
+          )}
+        </section>
       )}
     </div>
   );

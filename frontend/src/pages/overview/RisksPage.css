@@ -118,3 +118,73 @@
     padding: 18px;
   }
 }
+
+.risks-results {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.risks-results .dashboard__section-title {
+  margin-bottom: 0;
+}
+
+.risks-results__count {
+  margin: 0;
+  color: #657060;
+  font-size: 14px;
+}
+
+.risks-results__count strong {
+  color: #293628;
+}
+
+.risks-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.risks-pagination button {
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.risks-pagination button:hover:not(:disabled) {
+  border-color: #bccbb1;
+  background: #edf3e6;
+}
+
+.risks-pagination button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.risks-pagination button:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+.risks-pagination span {
+  color: #657060;
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .risks-pagination {
+    justify-content: flex-start;
+  }
+}
