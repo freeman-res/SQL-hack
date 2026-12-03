@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { getNdviHistory } from "../../api/fields";
 import { DEFAULT_AS_OF } from "../../api/overview";
 import { useApi } from "../../api/useApi";
-import DateSliceInput from "../overview/DateSliceInput";
+import DateSliceInput from "../../components/DateSliceInput";
 import FieldResource from "./FieldResource";
 import NdviChart from "./NdviChart";
 import {

@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useApi } from '../../api/useApi';
-import { ApiError } from '../../api/client';
-import type { Row } from './model';
+import { useApi } from '../api/useApi';
+import { ApiError } from '../api/client';
+import type { Row } from '../api/types';
 
 export type InputSpec = {
   name: string; label: string; type?: 'text' | 'number' | 'date' | 'datetime-local' | 'textarea' | 'select' | 'multi';

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { ProtectedApi } from '../../api/ApiContext';
-import { useApi } from '../../api/useApi';
+import type { ProtectedApi } from './ApiContext';
+import { useApi } from './useApi';
 export function useResource<T>(path: string, revision = 0) {
   const api = useApi();
   const [state, setState] = useState<{ api: ProtectedApi; path: string; revision: number; data?: T; error?: string }>();

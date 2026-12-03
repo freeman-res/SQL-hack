@@ -4,7 +4,7 @@ import { useApi } from "../../api/useApi";
 import { DEFAULT_AS_OF, getDashboard } from "../../api/overview";
 import type { DashboardResponse } from "../../api/types";
 import "./DashboardPage.css";
-import DateSliceInput from "./DateSliceInput";
+import DateSliceInput from "../../components/DateSliceInput";
 
 type DashboardState =
   | { status: "loading" }

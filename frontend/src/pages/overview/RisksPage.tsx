@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useApi } from "../../api/useApi";
 import { DEFAULT_AS_OF, getDashboard } from "../../api/overview";
 import type { DashboardResponse } from "../../api/types";
-import DateSliceInput from "./DateSliceInput";
+import DateSliceInput from "../../components/DateSliceInput";
 import RiskFactors from "./RiskFactors";
 import "./DashboardPage.css";
 import "./RisksPage.css";

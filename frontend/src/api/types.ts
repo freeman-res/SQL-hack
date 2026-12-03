@@ -67,6 +67,9 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
+export type Row = { id: number; [key: string]: unknown };
+export type References = Record<'fields' | 'drones' | 'pilots' | 'agronomists' | 'issue_types', Row[]>;
+
 /**
  * Данные поля.
  * Nullable-значения отображаем как отсутствие данных.

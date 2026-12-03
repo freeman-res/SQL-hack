@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { display, fieldName } from './model';
-import type { Page, References, Row } from './model';
-import { useResource } from './useResource';
+import { display, fieldName } from '../utils/formatters';
+import type { PaginatedResponse, References, Row } from '../api/types';
+import { useResource } from '../api/useResource';
 export type Column = [string, string, ((row: Row) => ReactNode)?];
 export default function RecordList({ path, title, columns, refs, revision, onSelect, statuses, fieldFilter = true }: {
   path: string; title: string; columns: Column[]; refs: References; revision: number;
@@ -15,7 +15,7 @@ export default function RecordList({ path, title, columns, refs, revision, onSel
   const params = new URLSearchParams({ limit: '20', offset: String(offset) });
   if (field) params.set('field_id', field);
   if (status) params.set(path.startsWith('/observations') ? 'quality' : 'status', status);
-  const { data, error, loading } = useResource<Page>(`${path}${path.includes('?') ? '&' : '?'}${params}`, revision + retry);
+  const { data, error, loading } = useResource<PaginatedResponse<Row>>(`${path}${path.includes('?') ? '&' : '?'}${params}`, revision + retry);
   return <section className="ops-panel" aria-label={title}>
     <h2>{title}</h2>
     <div className="ops-toolbar">
