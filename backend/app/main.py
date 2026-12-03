@@ -5,11 +5,15 @@ import secrets
 import uuid
 import psycopg
 from datetime import date, datetime, timezone
+from pathlib import Path
+import hashlib
+import tempfile
+from typing import Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from .analytics import field_risk
 from .demo_seed import seed_demo
@@ -105,6 +109,45 @@ def page(items: list[dict], limit: int, offset: int) -> dict:
 
 def ordering(items):
     return sorted(items, key=lambda x: x["id"])
+
+
+MAX_IMAGE_BYTES = 25 * 1024 * 1024
+IMAGE_TYPES = {"jpg": "image/jpeg", "png": "image/png", "tif": "image/tiff"}
+
+
+def image_kind(header: bytes) -> str | None:
+    if header.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    if header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if header.startswith((b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+")):
+        return "tif"
+    return None
+
+
+def upload_root() -> Path:
+    return Path(os.getenv("IMAGE_UPLOAD_DIR", str(Path(__file__).resolve().parents[2] / "runtime" / "uploads"))).resolve()
+
+
+def uploaded_image_path(item: dict) -> Path | None:
+    # Never resolve an arbitrary file_path supplied by an earlier JSON registration.
+    path = item["file_path"]
+    parts = path.split("/")
+    if len(parts) != 3 or parts[0] != "uploads" or parts[1] != str(item["flight_id"]):
+        return None
+    name = parts[2].split(".")
+    if len(name) != 2 or len(name[0]) != 64 or any(c not in "0123456789abcdef" for c in name[0]) or name[1] not in IMAGE_TYPES:
+        return None
+    return upload_root() / parts[1] / parts[2]
+
+
+def image_response(item: dict) -> dict:
+    path = uploaded_image_path(item)
+    if path is None or not path.is_file():
+        return item | {"download_url": None}
+    return item | {"download_url": f'/api/v1/images/{item["id"]}/file',
+                   "size_bytes": path.stat().st_size, "content_type": IMAGE_TYPES[path.suffix[1:]],
+                   "sha256": path.stem}
 
 
 @app.get("/health")
@@ -208,7 +251,7 @@ def flight(flight_id: int, s: DemoStore = Depends(store), user: dict = Depends(c
     item = s.get("flights", flight_id)
     if not item:
         fail(404, "not_found", "Рейс не найден")
-    return item | {"images": ordering([i for i in s.images.values() if i["flight_id"] == flight_id])}
+    return item | {"images": [image_response(i) for i in ordering([i for i in s.images.values() if i["flight_id"] == flight_id])]}
 
 
 @app.post("/api/v1/flights/{flight_id}/images", status_code=201)
@@ -227,6 +270,78 @@ def create_image(flight_id: int, payload: ImageCreate, s: DemoStore = Depends(st
     if any(i["file_path"] == payload.file_path for i in s.images.values()):
         fail(409, "conflict", "Путь снимка уже зарегистрирован")
     return s.add("images", payload.model_dump(mode="json") | {"flight_id": flight_id})
+
+
+@app.post("/api/v1/flights/{flight_id}/images/upload", status_code=201)
+async def upload_image(flight_id: int, file: UploadFile = File(...), captured_at: datetime = Form(...),
+                       s: DemoStore = Depends(store), user: dict = Depends(allow("operator"))):
+    parent = flight(flight_id, s, user)
+    if parent["status"] == "cancelled":
+        fail(409, "conflict", "Отменённый рейс не имеет снимков")
+    if captured_at.tzinfo is None:
+        fail(422, "validation_error", "captured_at должен содержать часовой пояс")
+    extension = Path(file.filename or "").suffix.lower().lstrip(".")
+    if extension not in ("jpg", "jpeg", "png", "tif", "tiff"):
+        fail(415, "unsupported_media_type", "Допустимы JPG, PNG и TIF/TIFF")
+    folder = upload_root() / str(flight_id)
+    folder.mkdir(parents=True, exist_ok=True)
+    temp_path = None
+    target = None
+    linked = False
+    try:
+        with tempfile.NamedTemporaryFile(dir=folder, prefix=".upload-", delete=False) as output:
+            temp_path = Path(output.name)
+            digest = hashlib.sha256()
+            size = 0
+            header = b""
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_IMAGE_BYTES:
+                    fail(413, "file_too_large", "Файл больше 25 МиБ")
+                header = (header + chunk)[:8]
+                digest.update(chunk)
+                output.write(chunk)
+        kind = image_kind(header)
+        expected = "jpg" if extension == "jpeg" else "tif" if extension == "tiff" else extension
+        if kind is None or kind != expected:
+            fail(415, "unsupported_media_type", "Содержимое файла не соответствует JPG, PNG или TIFF")
+        target = folder / f"{digest.hexdigest()}.{kind}"
+        relative = f"uploads/{flight_id}/{target.name}"
+        if target.exists() or any(i["file_path"] == relative for i in s.images.values()):
+            fail(409, "duplicate_image", "Этот снимок уже загружен для вылета")
+        os.link(temp_path, target)  # Atomic, fails if another upload got there first.
+        linked = True
+        if getattr(s, "postgres", False):
+            identifier = pg_mutate(s, user["uid"], lambda connection: connection.execute("""
+                INSERT INTO agro.image_records(flight_id,file_path,captured_at)
+                VALUES (%s,%s,%s) RETURNING id
+            """, (flight_id, relative, captured_at.astimezone(timezone.utc))).fetchone()["id"])
+            item = pg_item("images", identifier)
+        else:
+            item = s.add("images", {"flight_id": flight_id, "file_path": relative,
+                                    "captured_at": captured_at.astimezone(timezone.utc).isoformat(), "archive_folder": None})
+        return image_response(item)
+    except FileExistsError:
+        fail(409, "duplicate_image", "Этот снимок уже загружен для вылета")
+    except Exception:
+        if linked and target is not None:
+            target.unlink(missing_ok=True)
+        raise
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+        await file.close()
+
+
+@app.get("/api/v1/images/{image_id}/file")
+def download_image(image_id: int, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    item = s.get("images", image_id)
+    if item is None:
+        fail(404, "not_found", "Снимок не найден")
+    path = uploaded_image_path(item)
+    if path is None or not path.is_file():
+        fail(404, "file_not_available", "Для этого снимка доступен только архивный путь")
+    return FileResponse(path, media_type=IMAGE_TYPES[path.suffix[1:]], filename=path.name)
 
 
 @app.get("/api/v1/observations")
@@ -300,9 +415,16 @@ def resolve_issue(issue_id: int, s: DemoStore = Depends(store), user: dict = Dep
 
 @app.get("/api/v1/tasks")
 def tasks(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
-          status: str | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+          status: str | None = None, due_from: date | None = None, due_to: date | None = None,
+          sort_by: Literal["id", "due_date", "created_at"] = "id", sort_order: Literal["asc", "desc"] = "asc",
+          s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    if due_from and due_to and due_from > due_to:
+        fail(422, "validation_error", "due_from не может быть позже due_to")
     items = [t for t in s.tasks.values() if (field_id is None or t["field_id"] == field_id) and (status is None or t["status"] == status)]
-    return page(ordering(items), limit, offset)
+    items = [t for t in items if (due_from is None or t["due_date"] >= due_from.isoformat())
+             and (due_to is None or t["due_date"] <= due_to.isoformat())]
+    items = sorted(items, key=lambda t: (t[sort_by], t["id"]), reverse=sort_order == "desc")
+    return page(items, limit, offset)
 
 
 @app.post("/api/v1/tasks", status_code=201)
@@ -457,10 +579,16 @@ def comparison(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, g
 
 
 @app.get("/api/v1/recommendations")
-def recommendations(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+def recommendations(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
+                    field_filter: int | None = Query(None, alias="field_id"),
+                    rule: Literal["review_risk", "stale_flight", "retake", "overdue", "issue_without_task"] | None = None,
+                    s: DemoStore = Depends(store), user: dict = Depends(current_user)):
     rows = []
-    for field_id in s.fields:
-        score = field_risk(s, field_id, as_of)
+    for candidate_id in s.fields:
+        if field_filter is not None and candidate_id != field_filter:
+            continue
+        field_id = candidate_id
+        score = field_risk(s, candidate_id, as_of)
         if score["score"] is not None and score["score"] >= 70:
             rows.append({"field_id": field_id, "rule": "review_risk", "reason": "Высокий учебный рейтинг риска",
                          "evidence_ids": [], "action": "Проверить поле", "requires_confirmation": True})
@@ -488,7 +616,7 @@ def recommendations(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(1
                                 and t["created_at"][:10] <= as_of.isoformat() for t in s.tasks.values())):
                 rows.append({"field_id": field_id, "rule": "issue_without_task", "reason": "Открытая проблема без действующего поручения",
                              "evidence_ids": [issue["id"]], "action": "Запланировать осмотр", "requires_confirmation": True})
-    return page(rows, limit, offset)
+    return page([row for row in rows if rule is None or row["rule"] == rule], limit, offset)
 
 
 @app.get("/api/v1/dashboard")
@@ -527,8 +655,8 @@ def issues(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
 @app.get("/api/v1/images")
 def images(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
            flight_id: int | None = None, s: DemoStore = Depends(store)):
-    return page(ordering([item for item in s.images.values()
-                         if flight_id is None or item["flight_id"] == flight_id]), limit, offset)
+    return page([image_response(item) for item in ordering([item for item in s.images.values()
+                         if flight_id is None or item["flight_id"] == flight_id])], limit, offset)
 
 
 @app.get("/api/v1/tasks/{task_id}/issues")
