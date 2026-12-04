@@ -1,0 +1,56 @@
+name: Verify AgroDrone
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend-and-database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.7-bookworm
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: host=127.0.0.1 port=5432 dbname=agrodrone_test user=postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - name: Install Python dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Backend and source CSV tests
+        run: python -m pytest backend/tests db/tests/test_source_csv.py -q
+      - name: Prepare disposable PostgreSQL database
+        run: psql -h 127.0.0.1 -U postgres -d postgres -c 'CREATE DATABASE agrodrone_test'
+      - name: SQL schema, migration, and constraint tests
+        run: python -m unittest discover -s db/database/tests -p test_database.py -v
+      - name: Upload metadata SQL checks
+        run: psql -h 127.0.0.1 -U postgres -d agrodrone_test -v ON_ERROR_STOP=1 -f db/database/tests/image_upload_metadata.sql
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint

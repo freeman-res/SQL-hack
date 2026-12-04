@@ -1,0 +1,346 @@
+.ops-page {
+  display: grid;
+  gap: 18px;
+}
+.ops-panel {
+  background: var(--color-surface, white);
+  border: 1px solid var(--color-border, #dce1dc);
+  border-radius: 12px;
+  padding: 22px;
+  margin: 16px 0;
+  min-width: 0;
+}
+.ops-panel h2,
+.ops-panel h3 {
+  margin-top: 0;
+}
+.ops-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 16px 0;
+}
+.ops-panel label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.ops-panel select,
+.ops-panel input,
+.ops-panel textarea {
+  min-height: 42px;
+  max-width: 100%;
+  padding: 9px;
+  border: 1px solid #aeb8ac;
+  border-radius: 6px;
+  background: white;
+  color: #23332b;
+  font: inherit;
+}
+.ops-panel select[multiple] {
+  min-height: 130px;
+}
+.ops-panel button,
+.ops-primary {
+  min-height: 42px;
+  padding: 9px 16px;
+  border-radius: 6px;
+  border: 1px solid #768970;
+  background: #edf3e6;
+  color: #23332b;
+  font: inherit;
+  cursor: pointer;
+}
+.ops-primary {
+  background: #345b43;
+  color: white;
+  justify-self: start;
+}
+.ops-panel button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ops-panel button:focus-visible,
+.ops-panel input:focus-visible,
+.ops-panel select:focus-visible,
+.ops-panel textarea:focus-visible {
+  outline: 3px solid #64997a;
+  outline-offset: 2px;
+}
+.ops-table-scroll {
+  overflow: auto;
+}
+.ops-panel table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 14px;
+}
+.ops-panel th,
+.ops-panel td {
+  padding: 12px;
+  border-bottom: 1px solid #e1e6df;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  min-width: 100px;
+}
+.ops-panel caption {
+  text-align: left;
+  padding: 8px;
+  color: #566552;
+}
+.ops-form fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 18px;
+  padding: 0;
+  border: 0;
+}
+.ops-form textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+.ops-form small {
+  color: #52614e;
+}
+.ops-panel [role="alert"] {
+  color: #8c241b;
+  background: #fff3ef;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.ops-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+.ops-details dt {
+  font-size: 13px;
+  color: #52614e;
+}
+.ops-details dd {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ops-issue {
+  padding: 14px 0;
+  border-top: 1px solid #dce1dc;
+  overflow-wrap: anywhere;
+}
+.ops-issue button {
+  margin-right: 10px;
+}
+.ops-notice {
+  padding: 12px;
+  background: #e4f2e7;
+  color: #234b30;
+  border-radius: 6px;
+}
+@media (max-width: 760px) {
+  .ops-panel {
+    padding: 14px;
+  }
+}
+/* Журнал полётов */
+.flights-page {
+  display: grid;
+  gap: 24px;
+  min-width: 0;
+}
+
+.flights-page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.flights-page .ops-primary {
+  border-color: #306b54;
+  border-radius: 10px;
+  background: #306b54;
+}
+
+.flights-page .ops-primary:hover {
+  border-color: #255640;
+  background: #255640;
+}
+
+/* Оформление списка по образцу полей */
+.record-list--fields {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.record-list__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.record-list__count {
+  margin: 0;
+  color: #657060;
+  font-size: 14px;
+}
+
+.record-list__count strong {
+  color: #293628;
+}
+
+.record-list__filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.record-list__filters label {
+  display: grid;
+  gap: 8px;
+  color: #657060;
+  font-size: 14px;
+}
+
+.record-list__filters select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #293628;
+  font: inherit;
+}
+
+.record-list--fields .record-list__button {
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.record-list--fields .record-list__button:hover:not(:disabled) {
+  border-color: #bccbb1;
+  background: #edf3e6;
+}
+
+.record-list--fields .record-list__button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.record-list--fields .record-list__button:focus-visible,
+.record-list--fields .record-list__link:focus-visible,
+.record-list__filters select:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+.record-list__table-wrap {
+  overflow-x: auto;
+  min-width: 0;
+  border: 1px solid #e1e6da;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.record-list--fields table {
+  width: 100%;
+  min-width: 850px;
+  border-collapse: collapse;
+  color: #293628;
+  font-size: 14px;
+}
+
+.record-list--fields caption {
+  padding: 18px 20px;
+  color: #657060;
+  text-align: left;
+  font-size: 13px;
+}
+
+.record-list--fields th,
+.record-list--fields td {
+  padding: 16px 20px;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.5;
+}
+
+.record-list--fields th {
+  background: #f5f7f1;
+  color: #657060;
+  font-weight: 600;
+}
+
+.record-list--fields tbody tr + tr {
+  border-top: 1px solid #e9ece4;
+}
+
+.record-list--fields tbody tr:hover {
+  background: #fafbf7;
+}
+
+.record-list--fields .record-list__link {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: #306b54;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.record-list--fields .record-list__link:hover {
+  text-decoration: underline;
+}
+
+.record-list__pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.record-list__pagination span {
+  color: #657060;
+  font-size: 13px;
+}
+
+.record-list--fields > [role="alert"] {
+  margin: 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: #fff3ef;
+  color: #8c241b;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .record-list__filters {
+    align-items: stretch;
+  }
+
+  .record-list__filters label {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .record-list__pagination {
+    justify-content: flex-start;
+  }
+}

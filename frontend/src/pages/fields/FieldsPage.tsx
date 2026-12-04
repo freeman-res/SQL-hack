@@ -1,155 +1,88 @@
-import { useEffect, useState } from "react";
-import { getFields } from "../../api/fields";
-import { useApi } from "../../api/useApi";
+import { useState } from "react";
+import { useResource } from "../../api/useResource";
 import type { Field, PaginatedResponse } from "../../api/types";
+import FieldSearch from "../../components/FieldSearch";
 import "./FieldsPage.css";
+
+export interface FieldsListState {
+  offset: number;
+  fieldId: number | null;
+}
 
 interface FieldsPageProps {
   onSelectField: (fieldId: number) => void;
+  listState?: FieldsListState;
+  onListStateChange?: (state: FieldsListState) => void;
 }
-
-type FieldsState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "empty" }
-  | {
-      status: "success";
-      data: PaginatedResponse<Field>;
-    };
 
 const PAGE_SIZE = 20;
 
-export default function FieldsPage({ onSelectField }: FieldsPageProps) {
-  const api = useApi();
-
-  const [offset, setOffset] = useState(0);
-  const [requestNumber, setRequestNumber] = useState(0);
-
-  const [state, setState] = useState<FieldsState>({
-    status: "loading",
+export default function FieldsPage({
+  onSelectField,
+  listState,
+  onListStateChange,
+}: FieldsPageProps) {
+  const [localState, setLocalState] = useState<FieldsListState>({
+    offset: 0,
+    fieldId: null,
   });
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const [requestNumber, setRequestNumber] = useState(0);
 
-    async function loadFields() {
-      setState({ status: "loading" });
+  const controlled = listState !== undefined && onListStateChange !== undefined;
 
-      try {
-        const data = await getFields(
-          api,
-          {
-            limit: PAGE_SIZE,
-            offset,
-          },
-          controller.signal,
-        );
+  const currentState = controlled ? listState : localState;
+  const selected = currentState.fieldId !== null;
 
-        if (controller.signal.aborted) {
-          return;
-        }
+  const path = selected
+    ? `/fields/${encodeURIComponent(String(currentState.fieldId))}`
+    : `/fields?limit=${PAGE_SIZE}&offset=${currentState.offset}`;
 
-        if (data == null) {
-          setState({ status: "empty" });
-          return;
-        }
+  const { data, error, loading } = useResource<
+    Field | PaginatedResponse<Field> | null
+  >(path, requestNumber);
 
-        // Если количество записей сократилось,
-        // возвращаемся на существующую страницу.
-        if (offset > 0 && offset >= data.total) {
-          const lastOffset =
-            data.total === 0
-              ? 0
-              : Math.floor((data.total - 1) / PAGE_SIZE) * PAGE_SIZE;
+  const page =
+    data && "items" in data && Array.isArray(data.items) ? data : null;
 
-          setOffset(lastOffset);
-          return;
-        }
+  const field = data && "id" in data ? data : null;
 
-        if (data.items.length === 0) {
-          setState({ status: "empty" });
-          return;
-        }
+  const responseError =
+    !loading && !error && data != null && (selected ? !field : !page)
+      ? "Источник вернул неподдерживаемый формат данных поля."
+      : null;
 
-        setState({ status: "success", data });
-      } catch (error: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
+  const errorMessage = error ?? responseError;
+  const items = selected ? (field ? [field] : []) : (page?.items ?? []);
+  const total = selected ? (field ? 1 : 0) : (page?.total ?? 0);
 
-        setState({
-          status: "error",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Не удалось загрузить список полей.",
-        });
-      }
+  function changeList(nextState: FieldsListState) {
+    if (controlled) {
+      onListStateChange(nextState);
+    } else {
+      setLocalState(nextState);
     }
-
-    void loadFields();
-
-    return () => {
-      controller.abort();
-    };
-  }, [api, offset, requestNumber]);
+  }
 
   function handleRetry() {
     setRequestNumber((current) => current + 1);
   }
 
-  function changePage(nextOffset: number) {
-    setState({ status: "loading" });
-    setOffset(nextOffset);
-  }
-
-  if (state.status === "loading") {
-    return (
-      <section className="fields-state" aria-busy="true">
-        <p role="status">Загружаем поля…</p>
-      </section>
-    );
-  }
-
-  if (state.status === "error") {
-    return (
-      <section className="fields-state">
-        <div role="alert">
-          <h2>Не удалось загрузить поля</h2>
-          <p>{state.message}</p>
-        </div>
-
-        <button className="fields-button" type="button" onClick={handleRetry}>
-          Повторить попытку
-        </button>
-      </section>
-    );
-  }
-
-  if (state.status === "empty") {
-    return (
-      <section className="fields-state">
-        <h2>Полей для отображения нет</h2>
-        <p>Источник не вернул записи.</p>
-
-        <button className="fields-button" type="button" onClick={handleRetry}>
-          Загрузить повторно
-        </button>
-      </section>
-    );
-  }
-
-  const { data } = state;
-
-  const canGoBack = data.offset > 0;
-  const canGoForward = data.offset + data.items.length < data.total;
-
   return (
     <div className="fields-page">
-      <div className="fields-page__toolbar">
+      {!loading && !errorMessage && (
         <p className="fields-page__count">
-          Всего полей: <strong>{data.total.toLocaleString("ru-RU")}</strong>
+          Всего полей: <strong>{total.toLocaleString("ru-RU")}</strong>
         </p>
+      )}
+
+      <div className="fields-page__filters">
+        <FieldSearch
+          value={currentState.fieldId}
+          onChange={(fieldId) => changeList({ fieldId, offset: 0 })}
+          label="Поиск"
+          placeholder="Введите название, код или ID поля"
+        />
 
         <button
           className="fields-button fields-button--secondary"
@@ -160,75 +93,132 @@ export default function FieldsPage({ onSelectField }: FieldsPageProps) {
         </button>
       </div>
 
-      <div className="fields-table-wrapper">
-        <table className="fields-table">
-          <caption className="fields-table__caption">
-            Выберите поле, чтобы открыть его карточку
-          </caption>
+      {loading && (
+        <section className="fields-state" aria-busy="true">
+          <p role="status">Загружаем поля…</p>
+        </section>
+      )}
 
-          <thead>
-            <tr>
-              <th scope="col">Поле</th>
-              <th scope="col">Код</th>
-              <th scope="col">Хозяйство</th>
-              <th scope="col">Культура</th>
-              <th scope="col">Площадь, га</th>
-            </tr>
-          </thead>
+      {!loading && errorMessage && (
+        <section className="fields-state">
+          <div role="alert">
+            <h2>Не удалось загрузить поля</h2>
+            <p>{errorMessage}</p>
+          </div>
 
-          <tbody>
-            {data.items.map((field) => (
-              <tr key={field.id}>
-                <td>
-                  <button
-                    className="fields-table__link"
-                    type="button"
-                    onClick={() => onSelectField(field.id)}
-                  >
-                    {field.name}
-                  </button>
-                </td>
+          <button className="fields-button" type="button" onClick={handleRetry}>
+            Повторить попытку
+          </button>
+        </section>
+      )}
 
-                <td>{field.code}</td>
+      {!loading && !errorMessage && items.length === 0 && (
+        <section className="fields-state fields-state--empty">
+          <h2>Полей для отображения нет</h2>
 
-                <td>{field.farm_name ?? "Нет данных"}</td>
+          <p>
+            {selected
+              ? "Выбранное поле не найдено."
+              : "На этой странице записей нет."}
+          </p>
 
-                <td>{field.crop_name ?? "Нет данных"}</td>
+          {!selected && currentState.offset > 0 && (
+            <button
+              className="fields-button"
+              type="button"
+              onClick={() => changeList({ ...currentState, offset: 0 })}
+            >
+              К первой странице
+            </button>
+          )}
 
-                <td className="fields-table__number">
-                  {field.area_ha === null
-                    ? "Нет данных"
-                    : field.area_ha.toLocaleString("ru-RU")}
-                </td>
+          <button className="fields-button" type="button" onClick={handleRetry}>
+            Загрузить повторно
+          </button>
+        </section>
+      )}
+
+      {!loading && !errorMessage && items.length > 0 && (
+        <div className="fields-table-wrapper">
+          <table className="fields-table">
+            <caption className="fields-table__caption">
+              Выберите поле, чтобы открыть его карточку
+            </caption>
+
+            <thead>
+              <tr>
+                <th scope="col">Поле</th>
+                <th scope="col">Код</th>
+                <th scope="col">Хозяйство</th>
+                <th scope="col">Культура</th>
+                <th scope="col">Площадь, га</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
 
-      <nav className="fields-pagination" aria-label="Страницы списка полей">
-        <button
-          className="fields-button fields-button--secondary"
-          type="button"
-          disabled={!canGoBack}
-          onClick={() => changePage(Math.max(0, data.offset - PAGE_SIZE))}
-        >
-          Назад
-        </button>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id}>
+                  <td>
+                    <button
+                      className="fields-table__link"
+                      type="button"
+                      onClick={() => onSelectField(item.id)}
+                    >
+                      {item.name}
+                    </button>
+                  </td>
 
-        <span className="fields-pagination__range">
-          {data.offset + 1}–{data.offset + data.items.length} из {data.total}
-        </span>
+                  <td>{item.code}</td>
+                  <td>{item.farm_name ?? "Нет данных"}</td>
+                  <td>{item.crop_name ?? "Нет данных"}</td>
 
-        <button
-          className="fields-button fields-button--secondary"
-          type="button"
-          disabled={!canGoForward}
-          onClick={() => changePage(data.offset + data.limit)}
-        >
-          Далее
-        </button>
-      </nav>
+                  <td className="fields-table__number">
+                    {item.area_ha === null
+                      ? "Нет данных"
+                      : item.area_ha.toLocaleString("ru-RU")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {!selected && !loading && !errorMessage && page && items.length > 0 && (
+        <nav className="fields-pagination" aria-label="Страницы списка полей">
+          <button
+            className="fields-button fields-button--secondary"
+            type="button"
+            disabled={page.offset === 0}
+            onClick={() =>
+              changeList({
+                fieldId: null,
+                offset: Math.max(0, page.offset - page.limit),
+              })
+            }
+          >
+            Назад
+          </button>
+
+          <span className="fields-pagination__range">
+            {page.offset + 1}–{page.offset + items.length} из {page.total}
+          </span>
+
+          <button
+            className="fields-button fields-button--secondary"
+            type="button"
+            disabled={page.offset + items.length >= page.total}
+            onClick={() =>
+              changeList({
+                fieldId: null,
+                offset: page.offset + page.limit,
+              })
+            }
+          >
+            Далее
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

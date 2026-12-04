@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { getNdviHistory } from "../../api/fields";
 import { DEFAULT_AS_OF } from "../../api/overview";
 import { useApi } from "../../api/useApi";
-import DateSliceInput from "../overview/DateSliceInput";
+import DateSliceInput from "../../components/DateSliceInput";
 import FieldResource from "./FieldResource";
 import NdviChart from "./NdviChart";
 import {
@@ -14,9 +14,10 @@ import "./FieldsPage.css";
 
 interface FieldNdviPageProps {
   fieldId: number;
+  onBack?: () => void;
 }
 
-export default function FieldNdviPage({ fieldId }: FieldNdviPageProps) {
+export default function FieldNdviPage({ fieldId, onBack }: FieldNdviPageProps) {
   const api = useApi();
   const [asOf, setAsOf] = useState(DEFAULT_AS_OF);
 
@@ -96,6 +97,18 @@ export default function FieldNdviPage({ fieldId }: FieldNdviPageProps) {
           );
         }}
       </FieldResource>
+
+      {onBack && (
+        <div>
+          <button
+            className="fields-button fields-button--secondary"
+            type="button"
+            onClick={onBack}
+          >
+            Назад
+          </button>
+        </div>
+      )}
     </div>
   );
 }

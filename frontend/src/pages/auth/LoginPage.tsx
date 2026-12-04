@@ -6,18 +6,13 @@ import "./LoginPage.css";
 
 interface LoginPageProps {
   onAuthenticated: (session: AuthSession) => void;
-  onPreview?: () => Promise<void>;
 }
 
-export default function LoginPage({
-  onAuthenticated,
-  onPreview,
-}: LoginPageProps) {
+export default function LoginPage({ onAuthenticated }: LoginPageProps) {
   const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isOpeningPreview, setIsOpeningPreview] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const requestRef = useRef<AbortController | null>(null);
@@ -31,7 +26,7 @@ export default function LoginPage({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (requestRef.current || isOpeningPreview) {
+    if (requestRef.current) {
       return;
     }
 
@@ -82,27 +77,6 @@ export default function LoginPage({
     }
   }
 
-  async function handlePreview() {
-    if (!onPreview || isSubmitting || isOpeningPreview) {
-      return;
-    }
-
-    setError(null);
-    setIsOpeningPreview(true);
-
-    try {
-      await onPreview();
-    } catch {
-      setError(
-        "Не удалось открыть просмотр. Обновите страницу и повторите попытку",
-      );
-    } finally {
-      setIsOpeningPreview(false);
-    }
-  }
-
-  const isBusy = isSubmitting || isOpeningPreview;
-
   return (
     <main className="login-page">
       <section className="login-panel" aria-labelledby="login-title">
@@ -142,7 +116,7 @@ export default function LoginPage({
               spellCheck={false}
               required
               value={login}
-              disabled={isBusy}
+              disabled={isSubmitting}
               onChange={(event) => setLogin(event.target.value)}
             />
           </div>
@@ -158,7 +132,7 @@ export default function LoginPage({
                 autoComplete="current-password"
                 required
                 value={password}
-                disabled={isBusy}
+                disabled={isSubmitting}
                 onChange={(event) => setPassword(event.target.value)}
               />
 
@@ -167,7 +141,7 @@ export default function LoginPage({
                 type="button"
                 aria-controls="password"
                 aria-pressed={showPassword}
-                disabled={isBusy}
+                disabled={isSubmitting}
                 onClick={() => setShowPassword((current) => !current)}
               >
                 {showPassword ? "Скрыть" : "Показать"}
@@ -184,7 +158,7 @@ export default function LoginPage({
           <button
             className="login-form__submit"
             type="submit"
-            disabled={isBusy}
+            disabled={isSubmitting}
           >
             {isSubmitting ? "Входим…" : "Войти"}
           </button>
@@ -195,26 +169,6 @@ export default function LoginPage({
             </p>
           )}
         </form>
-
-        {onPreview && (
-          <div className="login-preview">
-            <button
-              className="login-preview__button"
-              type="button"
-              disabled={isBusy}
-              onClick={handlePreview}
-            >
-              {isOpeningPreview
-                ? "Открываем…"
-                : "Открыть демонстрационный просмотр"}
-            </button>
-
-            <p className="login-preview__description">
-              Просмотр интерфейса на демонстрационных данных без подключения к
-              серверу
-            </p>
-          </div>
-        )}
       </section>
     </main>
   );

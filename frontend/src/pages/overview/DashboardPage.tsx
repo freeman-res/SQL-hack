@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import MetricCard from "../../components/MetricCard";
 import { useApi } from "../../api/useApi";
 import { DEFAULT_AS_OF, getDashboard } from "../../api/overview";
-import type { DashboardResponse, Field, PaginatedResponse } from "../../api/types";
+import type { DashboardResponse } from "../../api/types";
 import "./DashboardPage.css";
-import DateSliceInput from "./DateSliceInput";
+import DateSliceInput from "../../components/DateSliceInput";
 
 type DashboardState =
   | { status: "loading" }
   | { status: "error"; message: string }
   | { status: "empty" }
-  | { status: "success"; data: DashboardResponse; fields: Field[] };
+  | { status: "success"; data: DashboardResponse };
 
 type MetricKey = "fields" | "flights" | "observations" | "open_tasks";
 
@@ -41,12 +41,10 @@ const flightMetrics: {
   },
 ];
 
-export default function DashboardPage({ onSelectField }: { onSelectField?: (fieldId: number) => void }) {
+export default function DashboardPage() {
   const api = useApi();
 
   const [asOf, setAsOf] = useState(DEFAULT_AS_OF);
-  const [farmId, setFarmId] = useState<number | undefined>();
-  const [cropId, setCropId] = useState<number | undefined>();
 
   const [state, setState] = useState<DashboardState>({
     status: "loading",
@@ -61,10 +59,7 @@ export default function DashboardPage({ onSelectField }: { onSelectField?: (fiel
       setState({ status: "loading" });
 
       try {
-        const [data, fieldPage] = await Promise.all([
-          getDashboard(api, asOf, controller.signal, { farmId, cropId }),
-          api.get<PaginatedResponse<Field>>("/fields?limit=100", controller.signal),
-        ]);
+        const data = await getDashboard(api, asOf, controller.signal);
 
         if (controller.signal.aborted) {
           return;
@@ -75,7 +70,7 @@ export default function DashboardPage({ onSelectField }: { onSelectField?: (fiel
           return;
         }
 
-        setState({ status: "success", data, fields: fieldPage.items });
+        setState({ status: "success", data });
       } catch (error: unknown) {
         if (controller.signal.aborted) {
           return;
@@ -96,7 +91,7 @@ export default function DashboardPage({ onSelectField }: { onSelectField?: (fiel
     return () => {
       controller.abort();
     };
-  }, [api, asOf, farmId, cropId, requestNumber]);
+  }, [api, asOf, requestNumber]);
 
   function handleRetry() {
     setRequestNumber((current) => current + 1);
@@ -115,22 +110,6 @@ export default function DashboardPage({ onSelectField }: { onSelectField?: (fiel
             }
           }}
         />
-        {state.status === "success" && <div className="dashboard__filters">
-          <label>Хозяйство <select value={farmId ?? ""} onChange={event => {
-            setFarmId(event.target.value ? Number(event.target.value) : undefined);
-            setCropId(undefined);
-          }}>
-            <option value="">Все хозяйства</option>
-            {[...new Map(state.fields.filter(field => field.farm_id !== null).map(field => [field.farm_id, field.farm_name])).entries()]
-              .map(([id, name]) => <option key={id ?? ""} value={id ?? ""}>{name}</option>)}
-          </select></label>
-          <label>Культура <select value={cropId ?? ""} onChange={event => setCropId(event.target.value ? Number(event.target.value) : undefined)}>
-            <option value="">Все культуры</option>
-            {[...new Map(state.fields.filter(field => field.crop_id !== null && (farmId === undefined || field.farm_id === farmId))
-              .map(field => [field.crop_id, field.crop_name])).entries()]
-              .map(([id, name]) => <option key={id ?? ""} value={id ?? ""}>{name}</option>)}
-          </select></label>
-        </div>}
       </div>
 
       {state.status === "loading" && (
@@ -236,22 +215,6 @@ export default function DashboardPage({ onSelectField }: { onSelectField?: (fiel
                 </div>
               ))}
             </dl>
-          </section>
-          <section aria-label="Схема полей" className="dashboard__field-section">
-            <h2 className="dashboard__section-title">Поля по хозяйствам</h2>
-            <p className="dashboard__muted">Схематический список полей, не спутниковая карта.</p>
-            <div className="dashboard__field-grid">
-              {state.fields.filter(field => (farmId === undefined || field.farm_id === farmId)
-                && (cropId === undefined || field.crop_id === cropId)).map(field => {
-                const risk = state.data.risks.find(item => item.field_id === field.id);
-                return <button type="button" className="dashboard__field" key={field.id}
-                  onClick={() => onSelectField?.(field.id)} disabled={!onSelectField}>
-                  <strong>{field.code} · {field.name}</strong>
-                  <span>{field.farm_name ?? "Хозяйство неизвестно"} · {field.crop_name ?? "Культура неизвестна"}</span>
-                  <span>Риск: {risk?.score ?? "Недостаточно данных"} · Покрытие: {risk ? Math.round(risk.coverage * 100) : 0}%</span>
-                </button>;
-              })}
-            </div>
           </section>
         </>
       )}

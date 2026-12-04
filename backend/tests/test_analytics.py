@@ -64,6 +64,17 @@ class RiskTests(unittest.TestCase):
         self.assertTrue(any(row["rule"] == "water_stress" for row in rows))
         self.assertEqual(len({(row["field_id"], row["rule"], tuple(row["evidence_ids"])) for row in rows}), len(rows))
 
+    def test_issue_closed_after_cutoff_is_still_open_on_prior_day(self):
+        store = DemoStore()
+        seed_demo(store)
+        issue = next(row for row in store.issues.values() if row["type"] == "water_stress")
+        issue["status"] = "resolved"
+        issue["resolved_at"] = "2026-09-02T00:01:00+00:00"
+        earlier = build_recommendations(store, date(2026, 8, 31))
+        later = build_recommendations(store, date(2026, 9, 3))
+        self.assertTrue(any(row["rule"] == "water_stress" and issue["id"] in row["evidence_ids"] for row in earlier))
+        self.assertFalse(any(row["rule"] == "water_stress" and issue["id"] in row["evidence_ids"] for row in later))
+
     def test_before_after_marks_missing_followup(self):
         store = DemoStore()
         seed_demo(store)

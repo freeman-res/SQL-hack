@@ -184,7 +184,7 @@
   }
 }
 
-.preview-notice {
+.session-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -200,7 +200,7 @@
   line-height: 1.6;
 }
 
-.preview-notice button {
+.session-bar button {
   padding: 6px 10px;
   border: 1px solid #bccbb1;
   border-radius: 8px;
@@ -210,22 +210,133 @@
   cursor: pointer;
 }
 
-.preview-notice button:hover {
+.session-bar button:hover {
   background: #e1ead8;
 }
 
-.preview-notice button:focus-visible {
+.session-bar button:focus-visible {
   outline: 2px solid #6a8651;
   outline-offset: 3px;
 }
 
 @media (max-width: 760px) {
-  .app-layout { flex-direction: column; }
-  .sidebar { flex: auto; padding: 12px; }
-  .sidebar__brand { margin-bottom: 12px; font-size: 18px; }
-  .sidebar__nav, .sidebar__links { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-  .sidebar__group { flex: 1 1 260px; }
-  .sidebar__group-title { margin: 4px; }
-  .sidebar__link { width: auto; }
-  .header, .page-content { padding: 14px; }
+  .app-layout {
+    flex-direction: column;
+  }
+  .sidebar {
+    flex: auto;
+    padding: 12px;
+  }
+  .sidebar__brand {
+    margin-bottom: 12px;
+    font-size: 18px;
+  }
+  .sidebar__nav,
+  .sidebar__links {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .sidebar__group {
+    flex: 1 1 260px;
+  }
+  .sidebar__group-title {
+    margin: 4px;
+  }
+  .sidebar__link {
+    width: auto;
+  }
+  .header,
+  .page-content {
+    padding: 14px;
+  }
+}
+
+/* Панель пользователя над рабочей областью */
+.app-layout__topbar {
+  padding: 16px 24px 0;
+  background: var(--color-surface, #ffffff);
+}
+
+.app-layout__topbar .session-bar {
+  margin: 0;
+}
+
+.app-layout__topbar .session-bar button {
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.app-layout__topbar .session-bar button:hover {
+  border-color: #bccbb1;
+  background: #f8faf5;
+}
+
+.app-layout__topbar .session-bar button:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+@media (max-width: 760px) {
+  .app-layout__topbar {
+    padding: 14px 14px 0;
+  }
+}
+
+.selection-state {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid #d6e1cb;
+  border-radius: 16px;
+  background: #edf3e6;
+  color: #293628;
+}
+
+.selection-state h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.selection-state p {
+  margin: 0;
+  color: #657060;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.selection-state__button {
+  padding: 10px 16px;
+  border: 1px solid #306b54;
+  border-radius: 10px;
+  background: #306b54;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.selection-state__button:hover {
+  border-color: #255640;
+  background: #255640;
+}
+
+.selection-state__button:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .selection-state {
+    padding: 18px;
+  }
 }

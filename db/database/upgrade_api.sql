@@ -23,4 +23,14 @@ SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/006_imag
 \ir schema/006_image_delete.sql
 INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/006_image_delete.sql','4800a9fb752772a0cd1a641b54da91a29a3185febb3708a48bbeca593ffb9cf4');
 \endif
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/007_image_upload_metadata.sql' AND checksum<>'7a86b06c56286db59d6860dbfbca779a3668f209c287de4b25830048315ff5c4') THEN
+  RAISE EXCEPTION 'Applied image upload metadata migration has changed';
+ END IF;
+END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/007_image_upload_metadata.sql') AS apply_image_metadata \gset
+\if :apply_image_metadata
+\ir schema/007_image_upload_metadata.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/007_image_upload_metadata.sql','7a86b06c56286db59d6860dbfbca779a3668f209c287de4b25830048315ff5c4');
+\endif
 COMMIT;

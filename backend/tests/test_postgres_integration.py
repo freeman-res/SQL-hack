@@ -100,6 +100,42 @@ def test_health_and_real_counts(api):
     with psycopg.connect(os.environ['PG_INTEGRATION_SERVICE_DSN']) as c:
         assert c.execute('SELECT current_user,rolsuper FROM pg_roles WHERE rolname=current_user').fetchone()==('agro_api_service',False)
 
+
+def test_real_upload_metadata_and_dated_workflow(api, monkeypatch, tmp_path):
+    """Opt-in acceptance on an isolated copy of the imported source database."""
+    monkeypatch.setenv('IMAGE_UPLOAD_DIR', str(tmp_path))
+    flight=api.flight()
+    content=b'\x89PNG\r\n\x1a\nacceptance image bytes'
+    upload=api.client.post(f'/api/v1/flights/{flight["id"]}/images/upload',
+        headers=api.headers['operator'], data={'captured_at':flight['started_at']},
+        files={'file':('field.png',content,'image/png')})
+    assert upload.status_code==201, upload.text
+    image=upload.json()
+    api.tracked['image_records'].append(image['id'])
+    assert image['original_name']=='field.png' and image['size_bytes']==len(content)
+    assert len(image['sha256'])==64 and image['uploaded_at']
+    assert api.client.get(image['download_url'],headers=api.headers['operator']).content==content
+    with psycopg.connect(api.admin) as connection:
+        row=connection.execute('''SELECT original_name,size_bytes,content_type,sha256
+            FROM agro.image_records WHERE id=%s''',(image['id'],)).fetchone()
+        assert row==('field.png',len(content),'image/png',image['sha256'])
+    assert api.client.get(f'/api/v1/flights/{flight["id"]}',headers=api.headers['operator']).json()['images'][0]['original_name']=='field.png'
+    observation=api.post('/observations',{'image_id':image['id'],'fragment_code':'API-upload-test',
+        'ndvi':0.2,'quality':'usable','issue_types':[api.issue_code]}).json()
+    task=api.post('/tasks',{'field_id':flight['field_id'],'issue_ids':observation['issue_ids'],
+        'action':'Inspect uploaded image','priority':'normal',
+        'due_date':(datetime.now(timezone.utc).date()+timedelta(days=2)).isoformat()},'agronomist').json()
+    task_url=f'/api/v1/tasks/{task["id"]}/status'
+    assert api.client.patch(task_url,headers=api.headers['agronomist'],json={'status':'in_progress'}).status_code==200
+    assert api.client.patch(task_url,headers=api.headers['agronomist'],json={'status':'closed','result':'Checked'}).status_code==200
+    assert len(api.client.get(f'/api/v1/tasks/{task["id"]}/history',headers=api.headers['agronomist']).json())>=2
+    before=(datetime.fromisoformat(flight['started_at']).date()-timedelta(days=1)).isoformat()
+    current=datetime.now(timezone.utc).date().isoformat()
+    earlier=api.client.get('/api/v1/dashboard',params={'as_of':before},headers=api.headers['operator']).json()
+    present=api.client.get('/api/v1/dashboard',params={'as_of':current},headers=api.headers['operator']).json()
+    assert present['flights']>earlier['flights'] and present['observations']>earlier['observations']
+    assert api.client.get('/api/v1/recommendations',params={'as_of':current},headers=api.headers['operator']).status_code==200
+
 def test_authentication_and_roles(api):
     assert api.client.get('/api/v1/fields').status_code==401
     assert api.client.post('/api/v1/auth/login',json={'login':'api_operator','password':secrets.token_urlsafe(12)}).status_code==401

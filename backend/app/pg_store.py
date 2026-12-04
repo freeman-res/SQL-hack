@@ -71,7 +71,8 @@ class PostgresStore:
                     FROM agro.flights f JOIN agro.drones d ON d.id=f.drone_id
                     JOIN agro.pilots p ON p.id=f.pilot_id""")
                 self.images = self._table(connection, """
-                    SELECT id,flight_id,file_path,captured_at,archive_folder FROM agro.image_records""")
+                    SELECT id,flight_id,file_path,captured_at,archive_folder,original_name,
+                           size_bytes,content_type,sha256,uploaded_at FROM agro.image_records""")
                 self.observations = self._table(connection, """
                     SELECT o.id,o.image_id,i.flight_id,f.field_id,o.fragment_code,
                            o.ndvi,o.area_ha,o.quality,o.control_priority
@@ -134,6 +135,13 @@ class PostgresStore:
     @classmethod
     def verify(cls):
         with get_pool().connection() as connection:
+            columns = connection.execute("""
+                SELECT count(*) AS total FROM information_schema.columns
+                WHERE table_schema='agro' AND table_name='image_records'
+                  AND column_name IN ('original_name','size_bytes','content_type','sha256','uploaded_at')
+            """).fetchone()["total"]
+            if columns != 5:
+                raise RuntimeError("Примените миграцию 007_image_upload_metadata.sql перед запуском API")
             if connection.execute("SELECT agro.api_contract_version() AS version").fetchone()["version"] != 1:
                 raise RuntimeError("Примените миграцию 005_api_integration.sql")
             imported = connection.execute("""

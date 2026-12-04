@@ -1,0 +1,115 @@
+.record-detail {
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid #e1e6da;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #293628;
+}
+
+.record-detail__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+
+.record-detail__title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.record-detail .record-detail__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.record-detail .record-detail__button:hover {
+  border-color: #bccbb1;
+  background: #edf3e6;
+}
+
+.record-detail .record-detail__button:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+.record-detail__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 24px;
+  margin: 28px 0 0;
+  padding-top: 24px;
+  border-top: 1px solid #e9ece4;
+}
+
+.record-detail__grid dt {
+  margin-bottom: 10px;
+  color: #657060;
+  font-size: 14px;
+}
+
+.record-detail__grid dd {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.record-detail__content {
+  min-width: 0;
+  margin-top: 28px;
+}
+
+.record-detail__content > h3 {
+  margin: 0 0 12px;
+}
+
+.record-detail__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.record-detail__message {
+  margin: 24px 0 0;
+  color: #657060;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.record-detail__error {
+  margin: 24px 0 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: #fff3ef;
+  color: #8c241b;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .record-detail {
+    padding: 18px;
+  }
+
+  .record-detail__grid {
+    grid-template-columns: 1fr;
+  }
+}

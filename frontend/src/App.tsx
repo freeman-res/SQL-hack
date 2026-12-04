@@ -1,82 +1,164 @@
 import { useEffect, useMemo, useState } from "react";
 import Layout from "./components/Layout";
+import type { RecordListState } from "./components/RecordList";
 import LoginPage from "./pages/auth/LoginPage";
 import DashboardPage from "./pages/overview/DashboardPage";
 import RisksPage from "./pages/overview/RisksPage";
 import RecommendationsPage from "./pages/overview/RecommendationsPage";
 import FieldsPage from "./pages/fields/FieldsPage";
+import type { FieldsListState } from "./pages/fields/FieldsPage";
 import FieldDetailsPage from "./pages/fields/FieldDetailsPage";
 import FieldNdviPage from "./pages/fields/FieldNdviPage";
 import FieldTimelinePage from "./pages/fields/FieldTimelinePage";
 import OperationsPage from "./pages/operations/OperationsPage";
+import TasksPage from "./pages/tasks/TasksPage";
+import ObservationsWorkspace from "./pages/observations/ObservationsWorkspace";
+import type { ObservationWorkspaceState } from "./pages/observations/ObservationsWorkspace";
 import { ApiContext } from "./api/ApiContext";
 import type { ProtectedApi } from "./api/ApiContext";
-import { apiRequest } from "./api/client";
+import { apiBlobRequest, apiDelete, apiRequest, apiUpload } from "./api/client";
 import type { AuthSession } from "./api/auth";
+import { DEFAULT_AS_OF } from "./api/overview";
+import type { RecommendationFilters, RiskFilters } from "./api/overview";
 import type { Section } from "./sections";
 import { subsections } from "./subsections";
 import type { Subsection } from "./subsections";
-import { readRoute, recordFromRoute, routeFor } from "./navigation";
-import type { Route } from "./navigation";
 import "./App.css";
 
+const roleLabels: Record<string, string> = {
+  operator: "Оператор",
+  agronomist: "Агроном",
+  admin: "Администратор",
+  engineer: "Инженер",
+};
+
+const initialFieldsState: FieldsListState = {
+  offset: 0,
+  fieldId: null,
+};
+
+const initialObservationState: ObservationWorkspaceState = {
+  selectedId: null,
+  source: "Фрагменты",
+  fragments: { offset: 0, field: "", status: "" },
+  problems: { offset: 0, field: "", status: "" },
+};
+
 export default function App() {
-  const initialRoute = readRoute(window.location.pathname);
   const [session, setSession] = useState<AuthSession | null>(null);
-
-  const [previewApi, setPreviewApi] = useState<ProtectedApi | null>(null);
-
-  const [activeSection, setActiveSection] = useState<Section>(initialRoute.section);
+  const [activeSection, setActiveSection] = useState<Section>("Обзор");
 
   const [activeSubsection, setActiveSubsection] = useState<Subsection>(
-    initialRoute.subsection,
+    subsections["Обзор"][0],
   );
 
-  const [selectedFieldId, setSelectedFieldId] = useState<number | null>(initialRoute.fieldId);
-  const [routePath, setRoutePath] = useState(window.location.pathname);
+  const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null);
+  const [selectedFlightId, setSelectedFlightId] = useState<number | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+
+  const [fieldsListState, setFieldsListState] =
+    useState<FieldsListState>(initialFieldsState);
+
+  const [observationState, setObservationState] =
+    useState<ObservationWorkspaceState>(initialObservationState);
+
+  const [flightListState, setFlightListState] = useState<RecordListState>({
+    offset: 0,
+    field: "",
+    status: "",
+  });
+
+  const [taskListState, setTaskListState] = useState<RecordListState>({
+    offset: 0,
+    field: "",
+    status: "",
+  });
+
+  const [riskFilters, setRiskFilters] = useState<RiskFilters>({
+    asOf: DEFAULT_AS_OF,
+    fieldId: null,
+    offset: 0,
+  });
+
+  const [analyticsRiskFilters, setAnalyticsRiskFilters] = useState<RiskFilters>(
+    {
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      offset: 0,
+    },
+  );
+
+  const [recommendationFilters, setRecommendationFilters] =
+    useState<RecommendationFilters>({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      rule: "",
+      offset: 0,
+    });
 
   const httpApi = useMemo<ProtectedApi | null>(() => {
-    if (!session) {
-      return null;
-    }
+    if (!session) return null;
 
     const token = session.accessToken;
 
+    function onUnauthorized() {
+      setSession((current) =>
+        current?.accessToken === token ? null : current,
+      );
+    }
+
     return {
       roles: session.user.roles,
-      write<T>(path: string, method: "POST" | "PATCH", body: unknown): Promise<T> {
-        return apiRequest<T>(path, { token, method, body, onUnauthorized: () => {
-          setSession(current => current?.accessToken === token ? null : current);
-        } });
+
+      write<T>(
+        path: string,
+        method: "POST" | "PATCH",
+        body: unknown,
+      ): Promise<T> {
+        return apiRequest<T>(path, {
+          token,
+          method,
+          body,
+          onUnauthorized,
+        });
       },
+
+      upload<T>(
+        path: string,
+        body: FormData,
+        signal?: AbortSignal,
+      ): Promise<T> {
+        return apiUpload<T>(path, body, {
+          token,
+          signal,
+          onUnauthorized,
+        });
+      },
+
+      getBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+        return apiBlobRequest(path, {
+          token,
+          signal,
+          onUnauthorized,
+        });
+      },
+
+      delete(path: string, signal?: AbortSignal): Promise<void> {
+        return apiDelete(path, { token, signal, onUnauthorized });
+      },
+
       get<T>(path: string, signal?: AbortSignal): Promise<T> {
         return apiRequest<T>(path, {
           token,
           signal,
-          onUnauthorized: () => {
-            setSession((current) =>
-              current?.accessToken === token ? null : current,
-            );
-          },
-        });
-      },
-      getBlob(path: string, signal?: AbortSignal): Promise<Blob> {
-        return apiRequest<Blob>(path, {
-          token,
-          signal,
-          responseType: "blob",
-          onUnauthorized: () => {
-            setSession((current) => current?.accessToken === token ? null : current);
-          },
+          onUnauthorized,
         });
       },
     };
   }, [session]);
 
   useEffect(() => {
-    if (!session) {
-      return;
-    }
+    if (!session) return;
 
     const currentSession = session;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,74 +177,71 @@ export default function App() {
     checkExpiration();
 
     return () => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [session]);
 
-  function applyRoute(route: Route, push = true) {
-    const path = routeFor(route.section, route.subsection, route.fieldId);
-    if (push && window.location.pathname !== path) window.history.pushState(null, '', path);
-    setActiveSection(route.section);
-    setActiveSubsection(route.subsection);
-    setSelectedFieldId(route.fieldId);
-    setRoutePath(window.location.pathname);
-  }
-
   function resetNavigation() {
-    applyRoute(readRoute('/'));
-  }
+    setActiveSection("Обзор");
+    setActiveSubsection(subsections["Обзор"][0]);
 
-  useEffect(() => {
-    const onPopState = () => {
-      const route = readRoute(window.location.pathname);
-      setActiveSection(route.section);
-      setActiveSubsection(route.subsection);
-      setSelectedFieldId(route.fieldId);
-      setRoutePath(window.location.pathname);
-    };
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+    setSelectedFieldId(null);
+    setSelectedFlightId(null);
+    setSelectedTaskId(null);
+
+    setFieldsListState(initialFieldsState);
+    setObservationState(initialObservationState);
+
+    setFlightListState({ offset: 0, field: "", status: "" });
+    setTaskListState({ offset: 0, field: "", status: "" });
+
+    setRiskFilters({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      offset: 0,
+    });
+
+    setAnalyticsRiskFilters({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      offset: 0,
+    });
+
+    setRecommendationFilters({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      rule: "",
+      offset: 0,
+    });
+  }
 
   function handleAuthenticated(nextSession: AuthSession) {
-    setPreviewApi(null);
-    applyRoute(readRoute(window.location.pathname), false);
+    resetNavigation();
     setSession(nextSession);
   }
 
-  async function handlePreview() {
-    if (!import.meta.env.DEV) {
-      return;
-    }
-
-    const module = await import("./api/previewApi");
-
+  function handleLogout() {
     setSession(null);
-    resetNavigation();
-    setPreviewApi(module.previewApi);
-  }
-
-  function handleExitPreview() {
-    setPreviewApi(null);
     resetNavigation();
   }
 
   function handleSectionChange(section: Section) {
-    applyRoute({ section, subsection: subsections[section][0], fieldId: null });
-  }
-
-  function handleSubsectionChange(subsection: Subsection) {
-    applyRoute({ section: activeSection, subsection, fieldId: selectedFieldId });
+    if (section === activeSection) return;
+    setActiveSection(section);
+    setActiveSubsection(subsections[section][0]);
   }
 
   function handleSelectField(fieldId: number) {
-    applyRoute({ section: "Поля", subsection: "Карточка", fieldId });
+    setSelectedFieldId(fieldId);
+    setActiveSubsection("Карточка");
   }
 
   function handleBackToFields() {
-    applyRoute({ section: "Поля", subsection: "Список полей", fieldId: null });
+    setActiveSubsection("Список полей");
+  }
+
+  function handleBackToFieldCard() {
+    setActiveSubsection("Карточка");
   }
 
   function renderFieldPage(fieldId: number) {
@@ -172,16 +251,28 @@ export default function App() {
           <FieldDetailsPage
             key={fieldId}
             fieldId={fieldId}
-            onOpenNdvi={() => applyRoute({ section: "Поля", subsection: "NDVI", fieldId })}
-            onOpenEvents={() => applyRoute({ section: "Поля", subsection: "События", fieldId })}
+            onOpenNdvi={() => setActiveSubsection("NDVI")}
+            onOpenEvents={() => setActiveSubsection("События")}
           />
         );
 
       case "NDVI":
-        return <FieldNdviPage key={fieldId} fieldId={fieldId} />;
+        return (
+          <FieldNdviPage
+            key={fieldId}
+            fieldId={fieldId}
+            onBack={handleBackToFieldCard}
+          />
+        );
 
       case "События":
-        return <FieldTimelinePage key={fieldId} fieldId={fieldId} />;
+        return (
+          <FieldTimelinePage
+            key={fieldId}
+            fieldId={fieldId}
+            onBack={handleBackToFieldCard}
+          />
+        );
 
       default:
         return null;
@@ -192,30 +283,46 @@ export default function App() {
     if (activeSection === "Обзор") {
       switch (activeSubsection) {
         case "Сводка":
-          return <DashboardPage onSelectField={handleSelectField} />;
+          return <DashboardPage />;
 
         case "Риски":
-          return <RisksPage />;
+          return (
+            <RisksPage
+              serverFiltering
+              filters={riskFilters}
+              onFiltersChange={setRiskFilters}
+            />
+          );
 
         case "Рекомендации":
-          return <RecommendationsPage />;
+          return (
+            <RecommendationsPage
+              filters={recommendationFilters}
+              onFiltersChange={setRecommendationFilters}
+            />
+          );
       }
     }
 
     if (activeSection === "Поля") {
       if (activeSubsection === "Список полей") {
-        return <FieldsPage onSelectField={handleSelectField} />;
+        return (
+          <FieldsPage
+            onSelectField={handleSelectField}
+            listState={fieldsListState}
+            onListStateChange={setFieldsListState}
+          />
+        );
       }
 
       if (selectedFieldId === null) {
         return (
-          <section className="fields-state">
+          <section className="selection-state">
             <h2>Выберите поле</h2>
-
             <p>Откройте список полей и нажмите на название нужного поля.</p>
 
             <button
-              className="fields-button"
+              className="selection-state__button"
               type="button"
               onClick={handleBackToFields}
             >
@@ -244,55 +351,85 @@ export default function App() {
       );
     }
 
-    return <OperationsPage key={`${activeSection}-${activeSubsection}-${routePath}`} section={activeSection}
-      subsection={activeSubsection} initialRecord={recordFromRoute(routePath)} />;
-  }
+    if (activeSection === "Наблюдения") {
+      return (
+        <ObservationsWorkspace
+          subsection={activeSubsection}
+          state={observationState}
+          onStateChange={setObservationState}
+          onSubsectionChange={setActiveSubsection}
+        />
+      );
+    }
 
-  const isPreview = import.meta.env.DEV && previewApi !== null;
+    if (activeSection === "Мероприятия") {
+      return (
+        <TasksPage
+          subsection={activeSubsection}
+          selectedTaskId={selectedTaskId}
+          onSelectedTaskChange={setSelectedTaskId}
+          listState={taskListState}
+          onListStateChange={setTaskListState}
+          onSubsectionChange={setActiveSubsection}
+        />
+      );
+    }
 
-  const api = isPreview ? previewApi : httpApi;
+    if (activeSection === "Аналитика" && activeSubsection === "Риски") {
+      return (
+        <RisksPage
+          serverFiltering
+          filters={analyticsRiskFilters}
+          onFiltersChange={setAnalyticsRiskFilters}
+        />
+      );
+    }
 
-  if (!api) {
     return (
-      <LoginPage
-        onAuthenticated={handleAuthenticated}
-        onPreview={import.meta.env.DEV ? handlePreview : undefined}
+      <OperationsPage
+        key={
+          activeSection === "Полёты"
+            ? activeSection
+            : `${activeSection}-${activeSubsection}`
+        }
+        section={activeSection}
+        subsection={activeSubsection}
+        selectedFlightId={selectedFlightId}
+        onSelectedFlightChange={setSelectedFlightId}
+        flightListState={flightListState}
+        onFlightListStateChange={setFlightListState}
+        onFlightSubsectionChange={setActiveSubsection}
       />
     );
   }
 
+  if (!session || !httpApi) {
+    return <LoginPage onAuthenticated={handleAuthenticated} />;
+  }
+
+  const topBar = (
+    <div className="session-bar">
+      <span>
+        {session.user.login} ·{" "}
+        {session.user.roles.map((role) => roleLabels[role] ?? role).join(", ")}
+      </span>
+
+      <button type="button" onClick={handleLogout}>
+        Выйти
+      </button>
+    </div>
+  );
+
   return (
-    <ApiContext.Provider value={api}>
+    <ApiContext.Provider value={httpApi}>
       <Layout
         activeSection={activeSection}
         activeSubsection={activeSubsection}
         onSectionChange={handleSectionChange}
-        onSubsectionChange={handleSubsectionChange}
+        onSubsectionChange={setActiveSubsection}
+        topBar={topBar}
       >
-        {isPreview && (
-          <div className="preview-notice">
-            <span>
-              Демонстрационный просмотр · данные из JSON, срез 31.08.2026
-            </span>
-
-            <button type="button" onClick={handleExitPreview}>
-              Вернуться ко входу
-            </button>
-          </div>
-        )}
-
-        {!isPreview && session && (
-          <div className="preview-notice">
-            <span>{session.user.login} · {session.user.roles.map(role => ({ operator: "Оператор", agronomist: "Агроном", admin: "Администратор", engineer: "Инженер" })[role] ?? role).join(", ")}</span>
-            <button type="button" onClick={() => { setSession(null); resetNavigation(); }}>Выйти</button>
-          </div>
-        )}
-        {(activeSection === "Обзор" || (activeSection === "Аналитика" && activeSubsection === "Риски")) && (
-          <p>Показатели ограничены датой среза. Статусы поручений и проблем — текущие;
-            история статусов до импорта CSV неизвестна.</p>
-        )}
         <h1 className="page-content__title">{activeSubsection}</h1>
-
         {renderPage()}
       </Layout>
     </ApiContext.Provider>

@@ -9,6 +9,7 @@ type LayoutProps = {
   activeSubsection: Subsection;
   onSectionChange: (section: Section) => void;
   onSubsectionChange: (subsection: Subsection) => void;
+  topBar?: ReactNode;
   children: ReactNode;
 };
 
@@ -17,6 +18,7 @@ export default function Layout({
   activeSubsection,
   onSectionChange,
   onSubsectionChange,
+  topBar,
   children,
 }: LayoutProps) {
   return (
@@ -27,6 +29,8 @@ export default function Layout({
       />
 
       <div className="app-layout__workspace">
+        {topBar && <div className="app-layout__topbar">{topBar}</div>}
+
         <Header
           activeSection={activeSection}
           activeSubsection={activeSubsection}

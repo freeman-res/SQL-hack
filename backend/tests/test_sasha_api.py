@@ -8,7 +8,12 @@ os.environ.setdefault("TOKEN_SECRET", "test-secret-not-used-outside-local-tests-
 os.environ.setdefault("DEMO_PASSWORD_OPERATOR", "operator-test-password")
 
 from fastapi.testclient import TestClient
-from app.main import app
+from app.main import app, upload_root
+
+
+def test_relative_upload_directory_is_project_relative(monkeypatch):
+    monkeypatch.setenv("IMAGE_UPLOAD_DIR", "runtime/uploads")
+    assert upload_root() == Path(__file__).resolve().parents[2] / "runtime" / "uploads"
 
 
 def test_upload_download_validation_and_legacy_image(monkeypatch, tmp_path):
@@ -38,6 +43,10 @@ def test_upload_download_validation_and_legacy_image(monkeypatch, tmp_path):
         assert result.status_code == 201, result.text
         image = result.json()
         assert image["size_bytes"] == len(content)
+        assert image["original_name"] == "test.png"
+        assert image["content_type"] == "image/png"
+        assert len(image["sha256"]) == 64
+        assert image["uploaded_at"]
         assert image["download_url"] == f'/api/v1/images/{image["id"]}/file'
         assert client.get(image["download_url"]).status_code == 401
         assert client.get(image["download_url"], headers=headers).content == content
@@ -48,6 +57,7 @@ def test_upload_download_validation_and_legacy_image(monkeypatch, tmp_path):
         legacy = client.post(f'/api/v1/flights/{flight["id"]}/images', headers=headers,
                              json={"file_path": "archive/old.tif", "captured_at": "2026-08-20T10:30:00Z"})
         assert legacy.status_code == 201
+        assert legacy.json()["download_url"] is None
         assert client.get(f'/api/v1/images/{legacy.json()["id"]}/file', headers=headers).status_code == 404
         assert client.delete(f'/api/v1/images/{legacy.json()["id"]}', headers=headers).json() == {
             "deleted": True, "image_id": legacy.json()["id"], "file_removed": False}
@@ -67,6 +77,47 @@ def test_upload_download_validation_and_legacy_image(monkeypatch, tmp_path):
         blocked = client.delete(f'/api/v1/images/{image["id"]}', headers=headers)
         assert blocked.status_code == 409 and blocked.json()["code"] == "image_has_observations"
         assert client.get(image["download_url"], headers=headers).content == content
+
+
+def test_failed_image_write_removes_file_and_no_metadata(monkeypatch, tmp_path):
+    monkeypatch.setenv("IMAGE_UPLOAD_DIR", str(tmp_path))
+    monkeypatch.delenv("DEMO_SEED", raising=False)
+    with TestClient(app) as client:
+        token = client.post("/api/v1/auth/login", json={"login": "operator", "password": "operator-test-password"}).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        references = client.get('/api/v1/reference-data', headers=headers).json()
+        drone_code = references['drones'][0]['code']
+        pilot_name = references['pilots'][0]['full_name']
+        flight = client.post("/api/v1/flights", headers=headers, json={
+            "field_id": 1, "drone_code": drone_code, "pilot_name": pilot_name,
+            "started_at": "2026-08-20T10:00:00Z", "ended_at": "2026-08-20T11:00:00Z",
+            "status": "completed"}).json()
+        url = f'/api/v1/flights/{flight["id"]}/images/upload'
+        data = {"captured_at": "2026-08-20T10:30:00Z"}
+        payload = b"\x89PNG\r\n\x1a\nminimal test content"
+        assert client.post('/api/v1/flights/99999/images/upload', headers=headers, data=data,
+                           files={"file": ("bad.png", payload, "image/png")}).status_code == 404
+        cancelled = client.post('/api/v1/flights', headers=headers, json={
+            "field_id": 1, "drone_code": drone_code, "pilot_name": pilot_name,
+            "started_at": "2026-08-20T10:00:00Z", "status": "cancelled"}).json()
+        assert client.post(f'/api/v1/flights/{cancelled["id"]}/images/upload', headers=headers,
+                           data=data, files={"file": ("bad.png", payload, "image/png")}).status_code == 409
+        from app.store import DemoStore
+        original_add = DemoStore.add
+        def broken_add(self, collection, row, *args):
+            if collection == "images":
+                raise RuntimeError("simulated database write failure")
+            return original_add(self, collection, row, *args)
+        monkeypatch.setattr(DemoStore, "add", broken_add)
+        try:
+            client.post(url, headers=headers, data=data,
+                        files={"file": ("test.png", payload, "image/png")})
+        except RuntimeError as exc:
+            assert "simulated database write failure" in str(exc)
+        else:
+            raise AssertionError("The simulated write failure was not raised")
+        assert not list(tmp_path.rglob("*.png"))
+        assert client.get(f'/api/v1/flights/{flight["id"]}', headers=headers).json()["images"] == []
 
 
 def test_recommendation_filters_and_task_sort_before_pagination(monkeypatch):

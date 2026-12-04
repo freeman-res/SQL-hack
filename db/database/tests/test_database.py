@@ -304,4 +304,21 @@ class DatabaseTests(unittest.TestCase):
         with self.assertRaises(ImportFailure) as exc: load(self.dsn,target,target/'mapping.json')
         self.assertIn('NDVI outside',str(exc.exception))
 
+    def test_41_upload_metadata_preserves_legacy_and_rejects_partial_rows(self):
+        flight=self.c.execute('SELECT min(id) FROM flights').fetchone()[0]
+        self.assertGreater(self.c.execute('SELECT count(*) FROM image_records WHERE original_name IS NULL').fetchone()[0],0)
+        digest='a'*64
+        values=(flight,f'uploads/{flight}/{digest}.png','photo.png',42,'image/png',digest)
+        row=self.c.execute('''INSERT INTO image_records(flight_id,file_path,captured_at,original_name,
+             size_bytes,content_type,sha256,uploaded_at) VALUES(%s,%s,now(),%s,%s,%s,%s,now())
+             RETURNING original_name,size_bytes,sha256''',values).fetchone()
+        self.assertEqual(row,('photo.png',42,digest))
+        self.fails('23514','''INSERT INTO image_records(flight_id,file_path,captured_at,original_name)
+             VALUES(%s,%s,now(),%s)''',(flight,'partial.png','partial.png'))
+        self.fails('23514','''INSERT INTO image_records(flight_id,file_path,captured_at,original_name,
+             size_bytes,content_type,sha256,uploaded_at) VALUES(%s,%s,now(),%s,%s,%s,%s,now())''',
+             (flight,f'uploads/{flight}/{"b"*64}.png','wrong.png',-1,'image/png','b'*64))
+        self.fails('23505','''INSERT INTO image_records(flight_id,file_path,captured_at)
+             VALUES(%s,%s,now())''',(flight,f'uploads/{flight}/{digest}.png'))
+
 if __name__=='__main__': unittest.main(verbosity=2)

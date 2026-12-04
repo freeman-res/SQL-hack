@@ -136,11 +136,13 @@ def image_kind(header: bytes) -> str | None:
 
 
 def upload_root() -> Path:
-    return Path(os.getenv("IMAGE_UPLOAD_DIR", str(Path(__file__).resolve().parents[2] / "runtime" / "uploads"))).resolve()
+    project_root = Path(__file__).resolve().parents[2]
+    configured = Path(os.getenv("IMAGE_UPLOAD_DIR", "runtime/uploads"))
+    return (configured if configured.is_absolute() else project_root / configured).resolve()
 
 
 def uploaded_image_path(item: dict) -> Path | None:
-    # Never resolve an arbitrary file_path supplied by an earlier JSON registration.
+    # A legacy JSON path is never sufficient to claim or remove a managed upload.
     path = item["file_path"]
     parts = path.split("/")
     if len(parts) != 3 or parts[0] != "uploads" or parts[1] != str(item["flight_id"]):
@@ -148,16 +150,19 @@ def uploaded_image_path(item: dict) -> Path | None:
     name = parts[2].split(".")
     if len(name) != 2 or len(name[0]) != 64 or any(c not in "0123456789abcdef" for c in name[0]) or name[1] not in IMAGE_TYPES:
         return None
+    if (item.get("sha256") != name[0] or item.get("content_type") != IMAGE_TYPES[name[1]]
+            or not isinstance(item.get("size_bytes"), int) or item["size_bytes"] < 1):
+        return None
     return upload_root() / parts[1] / parts[2]
 
 
 def image_response(item: dict, observation_count: int = 0) -> dict:
+    item = {"original_name": None, "size_bytes": None, "content_type": None,
+            "sha256": None, "uploaded_at": None} | item
     path = uploaded_image_path(item)
     if path is None or not path.is_file():
         return item | {"download_url": None, "observation_count": observation_count}
-    return item | {"download_url": f'/api/v1/images/{item["id"]}/file',
-                   "size_bytes": path.stat().st_size, "content_type": IMAGE_TYPES[path.suffix[1:]],
-                   "sha256": path.stem, "observation_count": observation_count}
+    return item | {"download_url": f'/api/v1/images/{item["id"]}/file', "observation_count": observation_count}
 
 
 @app.get("/health")
@@ -280,14 +285,14 @@ def create_image(flight_id: int, payload: ImageCreate, s: DemoStore = Depends(st
             INSERT INTO agro.image_records(flight_id,file_path,captured_at,archive_folder)
             VALUES (%s,%s,%s,%s) RETURNING id
         """, (flight_id,payload.file_path,payload.captured_at,payload.archive_folder)).fetchone()["id"])
-        return pg_item("images",identifier)
+        return image_response(pg_item("images",identifier))
     demo_write_only(s)
     parent = flight(flight_id, s, user)
     if parent["status"] == "cancelled":
         fail(409, "conflict", "Отменённый рейс не имеет снимков")
     if any(i["file_path"] == payload.file_path for i in s.images.values()):
         fail(409, "conflict", "Путь снимка уже зарегистрирован")
-    return s.add("images", payload.model_dump(mode="json") | {"flight_id": flight_id})
+    return image_response(s.add("images", payload.model_dump(mode="json") | {"flight_id": flight_id}))
 
 
 @app.post("/api/v1/flights/{flight_id}/images/upload", status_code=201)
@@ -298,7 +303,11 @@ async def upload_image(flight_id: int, file: UploadFile = File(...), captured_at
         fail(409, "conflict", "Отменённый рейс не имеет снимков")
     if captured_at.tzinfo is None:
         fail(422, "validation_error", "captured_at должен содержать часовой пояс")
-    extension = Path(file.filename or "").suffix.lower().lstrip(".")
+    original_name = (file.filename or "").replace("\\", "/").split("/")[-1]
+    if (not original_name or len(original_name) > 255 or
+            any(ord(char) < 32 or ord(char) == 127 for char in original_name)):
+        fail(422, "validation_error", "Некорректное имя файла")
+    extension = Path(original_name).suffix.lower().lstrip(".")
     if extension not in ("jpg", "jpeg", "png", "tif", "tiff"):
         fail(415, "unsupported_media_type", "Допустимы JPG, PNG и TIF/TIFF")
     folder = upload_root() / str(flight_id)
@@ -306,6 +315,7 @@ async def upload_image(flight_id: int, file: UploadFile = File(...), captured_at
     temp_path = None
     target = None
     linked = False
+    committed = False
     try:
         with tempfile.NamedTemporaryFile(dir=folder, prefix=".upload-", delete=False) as output:
             temp_path = Path(output.name)
@@ -331,18 +341,29 @@ async def upload_image(flight_id: int, file: UploadFile = File(...), captured_at
         linked = True
         if getattr(s, "postgres", False):
             identifier = pg_mutate(s, user["uid"], lambda connection: connection.execute("""
-                INSERT INTO agro.image_records(flight_id,file_path,captured_at)
-                VALUES (%s,%s,%s) RETURNING id
-            """, (flight_id, relative, captured_at.astimezone(timezone.utc))).fetchone()["id"])
-            item = pg_item("images", identifier)
+                INSERT INTO agro.image_records(flight_id,file_path,captured_at,original_name,
+                                               size_bytes,content_type,sha256,uploaded_at)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,clock_timestamp()) RETURNING id,uploaded_at
+            """, (flight_id, relative, captured_at.astimezone(timezone.utc), original_name,
+                  size, IMAGE_TYPES[kind], digest.hexdigest())).fetchone())
+            committed = True
+            item = {"id": identifier["id"], "flight_id": flight_id, "file_path": relative,
+                    "captured_at": captured_at.astimezone(timezone.utc).isoformat(),
+                    "archive_folder": None, "original_name": original_name, "size_bytes": size,
+                    "content_type": IMAGE_TYPES[kind], "sha256": digest.hexdigest(),
+                    "uploaded_at": identifier["uploaded_at"].isoformat()}
         else:
             item = s.add("images", {"flight_id": flight_id, "file_path": relative,
-                                    "captured_at": captured_at.astimezone(timezone.utc).isoformat(), "archive_folder": None})
+                                    "captured_at": captured_at.astimezone(timezone.utc).isoformat(),
+                                    "archive_folder": None, "original_name": original_name,
+                                    "size_bytes": size, "content_type": IMAGE_TYPES[kind],
+                                    "sha256": digest.hexdigest(), "uploaded_at": now()})
+            committed = True
         return image_response(item)
     except FileExistsError:
         fail(409, "duplicate_image", "Этот снимок уже загружен для вылета")
     except Exception:
-        if linked and target is not None:
+        if linked and not committed and target is not None:
             target.unlink(missing_ok=True)
         raise
     finally:
