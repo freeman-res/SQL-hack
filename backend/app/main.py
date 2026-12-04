@@ -7,6 +7,7 @@ import psycopg
 from datetime import date, datetime, timezone
 from pathlib import Path
 import hashlib
+import logging
 import tempfile
 from typing import Literal
 
@@ -28,7 +29,7 @@ app.add_middleware(
     allow_origins=[origin.strip() for origin in os.getenv(
         "FRONTEND_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     ).split(",") if origin.strip()],
-    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -121,6 +122,7 @@ def ordering(items):
 
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 IMAGE_TYPES = {"jpg": "image/jpeg", "png": "image/png", "tif": "image/tiff"}
+logger = logging.getLogger(__name__)
 
 
 def image_kind(header: bytes) -> str | None:
@@ -149,13 +151,13 @@ def uploaded_image_path(item: dict) -> Path | None:
     return upload_root() / parts[1] / parts[2]
 
 
-def image_response(item: dict) -> dict:
+def image_response(item: dict, observation_count: int = 0) -> dict:
     path = uploaded_image_path(item)
     if path is None or not path.is_file():
-        return item | {"download_url": None}
+        return item | {"download_url": None, "observation_count": observation_count}
     return item | {"download_url": f'/api/v1/images/{item["id"]}/file',
                    "size_bytes": path.stat().st_size, "content_type": IMAGE_TYPES[path.suffix[1:]],
-                   "sha256": path.stem}
+                   "sha256": path.stem, "observation_count": observation_count}
 
 
 @app.get("/health")
@@ -266,7 +268,8 @@ def flight(flight_id: int, s: DemoStore = Depends(store), user: dict = Depends(c
     item = s.get("flights", flight_id)
     if not item:
         fail(404, "not_found", "Рейс не найден")
-    return item | {"images": [image_response(i) for i in ordering([i for i in s.images.values() if i["flight_id"] == flight_id])]}
+    return item | {"images": [image_response(i, sum(o["image_id"] == i["id"] for o in s.observations.values()))
+                              for i in ordering([i for i in s.images.values() if i["flight_id"] == flight_id])]}
 
 
 @app.post("/api/v1/flights/{flight_id}/images", status_code=201)
@@ -359,19 +362,59 @@ def download_image(image_id: int, s: DemoStore = Depends(store), user: dict = De
     return FileResponse(path, media_type=IMAGE_TYPES[path.suffix[1:]], filename=path.name)
 
 
+@app.delete("/api/v1/images/{image_id}")
+def delete_image(image_id: int, s: DemoStore = Depends(store), user: dict = Depends(allow("operator"))):
+    """Delete an unreferenced image; never cascade observations or issues."""
+    if getattr(s, "postgres", False):
+        def delete(connection):
+            row = connection.execute("SELECT id,flight_id,file_path FROM agro.image_records WHERE id=%s FOR UPDATE",
+                                     (image_id,)).fetchone()
+            if row is None:
+                fail(404, "not_found", "Снимок не найден")
+            if connection.execute("SELECT 1 FROM agro.observations WHERE image_id=%s LIMIT 1",
+                                  (image_id,)).fetchone():
+                fail(409, "image_has_observations", "Сначала обработайте связанные наблюдения; снимок не удалён")
+            connection.execute("DELETE FROM agro.image_records WHERE id=%s", (image_id,))
+            return row
+        item = pg_mutate(s, user["uid"], delete)
+    else:
+        with s.lock:
+            item = s.images.get(image_id)
+            if item is None:
+                fail(404, "not_found", "Снимок не найден")
+            if any(observation["image_id"] == image_id for observation in s.observations.values()):
+                fail(409, "image_has_observations", "Сначала обработайте связанные наблюдения; снимок не удалён")
+            del s.images[image_id]
+    path = uploaded_image_path(item)
+    file_removed = False
+    if path is not None:
+        try:
+            if path.is_file():
+                path.unlink()
+                file_removed = True
+        except OSError:
+            logger.exception("Image metadata deleted but upload cleanup failed for image %s", image_id)
+    return {"deleted": True, "image_id": image_id, "file_removed": file_removed}
+
+
 @app.get("/api/v1/observations")
 def observations(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
                  quality: str | None = None, ndvi_min: float | None = Query(None, ge=-1, le=1),
                  ndvi_max: float | None = Query(None, ge=-1, le=1), issue_type: str | None = None,
+                 q: str | None = Query(None, max_length=120),
                  s: DemoStore = Depends(store), user: dict = Depends(current_user)):
     if ndvi_min is not None and ndvi_max is not None and ndvi_min > ndvi_max:
         fail(422, "validation_error", "ndvi_min не может быть больше ndvi_max")
     matching_issues = {i["observation_id"] for i in s.issues.values() if i["type"] == issue_type} if issue_type else None
+    needle = q.strip().casefold() if q else ""
     items = [o for o in s.observations.values() if (field_id is None or o["field_id"] == field_id)
              and (quality is None or o["quality"] == quality)
              and (ndvi_min is None or o["ndvi"] is not None and o["ndvi"] >= ndvi_min)
              and (ndvi_max is None or o["ndvi"] is not None and o["ndvi"] <= ndvi_max)
-             and (matching_issues is None or o["id"] in matching_issues)]
+             and (matching_issues is None or o["id"] in matching_issues)
+             and (not needle or any(needle in str(value).casefold() for value in (
+                 o["id"], o["fragment_code"], s.fields[o["field_id"]]["name"],
+                 s.fields[o["field_id"]]["code"])))]
     return page(ordering(items), limit, offset)
 
 
@@ -584,9 +627,19 @@ def risks(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, 
 
 
 @app.get("/api/v1/analytics/comparison")
-def comparison(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+def comparison(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100),
+               offset: int = Query(0, ge=0), field_id: int | None = None,
+               field_query: str | None = Query(None, max_length=120),
+               match_type: Literal["explicit", "candidate", "unmatched"] | None = None,
+               s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    needle = field_query.strip().casefold() if field_query else ""
     rows = [inspection_comparison(s, item, as_of) for item in s.inspections.values()
-            if item["inspected_on"] <= as_of.isoformat()]
+            if item["inspected_on"] <= as_of.isoformat()
+            and (field_id is None or item["field_id"] == field_id)
+            and (not needle or any(needle in str(value).casefold() for value in (
+                s.fields[item["field_id"]]["name"], s.fields[item["field_id"]]["code"])))]
+    if match_type:
+        rows = [row for row in rows if row["match_type"] == match_type]
     return page(rows, limit, offset)
 
 
@@ -647,8 +700,9 @@ def issues(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
 @app.get("/api/v1/images")
 def images(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
            flight_id: int | None = None, s: DemoStore = Depends(store)):
-    return page([image_response(item) for item in ordering([item for item in s.images.values()
-                         if flight_id is None or item["flight_id"] == flight_id])], limit, offset)
+    return page([image_response(item, sum(o["image_id"] == item["id"] for o in s.observations.values()))
+                 for item in ordering([item for item in s.images.values()
+                                      if flight_id is None or item["flight_id"] == flight_id])], limit, offset)
 
 
 @app.get("/api/v1/tasks/{task_id}/issues")

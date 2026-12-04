@@ -44,10 +44,29 @@ def test_upload_download_validation_and_legacy_image(monkeypatch, tmp_path):
         assert client.post(url, headers=headers, data=data,
                            files={"file": ("again.png", content, "image/png")}).status_code == 409
         assert client.get(f'/api/v1/flights/{flight["id"]}', headers=headers).json()["images"][0]["download_url"] == image["download_url"]
+        assert client.get(f'/api/v1/flights/{flight["id"]}', headers=headers).json()["images"][0]["observation_count"] == 0
         legacy = client.post(f'/api/v1/flights/{flight["id"]}/images', headers=headers,
                              json={"file_path": "archive/old.tif", "captured_at": "2026-08-20T10:30:00Z"})
         assert legacy.status_code == 201
         assert client.get(f'/api/v1/images/{legacy.json()["id"]}/file', headers=headers).status_code == 404
+        assert client.delete(f'/api/v1/images/{legacy.json()["id"]}', headers=headers).json() == {
+            "deleted": True, "image_id": legacy.json()["id"], "file_removed": False}
+        second = client.post(url, headers=headers, data=data,
+                             files={"file": ("other.png", content + b"another", "image/png")}).json()
+        second_path = tmp_path / str(flight["id"]) / Path(second["file_path"]).name
+        assert second_path.is_file()
+        assert client.delete(f'/api/v1/images/{second["id"]}').status_code == 401
+        deleted = client.delete(f'/api/v1/images/{second["id"]}', headers=headers)
+        assert deleted.status_code == 200 and deleted.json()["file_removed"] is True
+        assert not second_path.exists()
+        assert client.delete(f'/api/v1/images/{second["id"]}', headers=headers).status_code == 404
+        observation = client.post('/api/v1/observations', headers=headers,
+                                  json={"image_id": image["id"], "fragment_code": "A1", "quality": "usable"})
+        assert observation.status_code == 201
+        assert client.get(f'/api/v1/flights/{flight["id"]}', headers=headers).json()["images"][0]["observation_count"] == 1
+        blocked = client.delete(f'/api/v1/images/{image["id"]}', headers=headers)
+        assert blocked.status_code == 409 and blocked.json()["code"] == "image_has_observations"
+        assert client.get(image["download_url"], headers=headers).content == content
 
 
 def test_recommendation_filters_and_task_sort_before_pagination(monkeypatch):
@@ -68,3 +87,28 @@ def test_recommendation_filters_and_task_sort_before_pagination(monkeypatch):
         assert tasks["items"][0]["id"] == page1["items"][0]["id"]
         assert [t["due_date"] for t in tasks["items"]] == sorted((t["due_date"] for t in tasks["items"]), reverse=True)
         assert client.get("/api/v1/tasks?due_from=2026-09-10&due_to=2026-09-01", headers=headers).status_code == 422
+
+
+def test_comparison_and_fragment_search_filter_before_pagination(monkeypatch):
+    monkeypatch.setenv("DEMO_SEED", "1")
+    with TestClient(app) as client:
+        token = client.post("/api/v1/auth/login", json={"login": "operator", "password": "operator-test-password"}).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        fields = client.get('/api/v1/fields', headers=headers).json()['items']
+        for field in fields:
+            result = client.get('/api/v1/analytics/comparison', headers=headers,
+                                params={'field_query': field['name'].lower(), 'limit': 1}).json()
+            assert result['total'] > 0
+            assert all(row['field_id'] == field['id'] for row in result['items'])
+        rows = client.get('/api/v1/analytics/comparison', headers=headers,
+                          params={'match_type': 'explicit', 'field_id': fields[0]['id'], 'limit': 1}).json()
+        assert rows['total'] >= 1 and rows['items'][0]['match_type'] == 'explicit'
+        assert client.get('/api/v1/analytics/comparison?match_type=wrong', headers=headers).status_code == 422
+        fragment = client.get('/api/v1/observations', headers=headers).json()['items'][0]
+        found = client.get('/api/v1/observations', headers=headers,
+                           params={'q': fragment['fragment_code'], 'quality': fragment['quality'], 'limit': 1}).json()
+        assert found['total'] >= 1 and found['items'][0]['fragment_code'] == fragment['fragment_code']
+        by_field = client.get('/api/v1/observations', headers=headers,
+                              params={'q': fields[0]['name'], 'field_id': fields[0]['id']}).json()
+        assert by_field['total'] > 0
+        assert all(row['field_id'] == fields[0]['id'] for row in by_field['items'])

@@ -29,6 +29,18 @@ SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/004_inde
 \ir schema/004_indexes.sql
 INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/004_indexes.sql','9e491ad747afe8c3b84924c2dc89d216619a58d60177d7bf28d41621ae7afd5d');
 \endif
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/005_api_integration.sql' AND checksum<>'60fde9e94c39e7b16f459108cf8d78d20ed18f071c4f7e55ad007f51cb5ab7ed') THEN RAISE EXCEPTION 'Applied migration changed: schema/005_api_integration.sql'; END IF; END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/005_api_integration.sql') AS apply_migration \gset
+\if :apply_migration
+\ir schema/005_api_integration.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/005_api_integration.sql','60fde9e94c39e7b16f459108cf8d78d20ed18f071c4f7e55ad007f51cb5ab7ed');
+\endif
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/006_image_delete.sql' AND checksum<>'4800a9fb752772a0cd1a641b54da91a29a3185febb3708a48bbeca593ffb9cf4') THEN RAISE EXCEPTION 'Applied migration changed: schema/006_image_delete.sql'; END IF; END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/006_image_delete.sql') AS apply_migration \gset
+\if :apply_migration
+\ir schema/006_image_delete.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/006_image_delete.sql','4800a9fb752772a0cd1a641b54da91a29a3185febb3708a48bbeca593ffb9cf4');
+\endif
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='views/001_context.sql' AND checksum<>'0071c0ec673b338765715e7888333323b5af0268c086b83b34005472abc1eddd') THEN RAISE EXCEPTION 'Applied migration changed: views/001_context.sql'; END IF; END $$;
 SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='views/001_context.sql') AS apply_migration \gset
 \if :apply_migration

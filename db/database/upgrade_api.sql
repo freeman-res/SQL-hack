@@ -13,4 +13,14 @@ SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/005_api_
 \ir schema/005_api_integration.sql
 INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/005_api_integration.sql','60fde9e94c39e7b16f459108cf8d78d20ed18f071c4f7e55ad007f51cb5ab7ed');
 \endif
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/006_image_delete.sql' AND checksum<>'4800a9fb752772a0cd1a641b54da91a29a3185febb3708a48bbeca593ffb9cf4') THEN
+  RAISE EXCEPTION 'Applied image deletion migration has changed';
+ END IF;
+END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/006_image_delete.sql') AS apply_image_delete \gset
+\if :apply_image_delete
+\ir schema/006_image_delete.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/006_image_delete.sql','4800a9fb752772a0cd1a641b54da91a29a3185febb3708a48bbeca593ffb9cf4');
+\endif
 COMMIT;
