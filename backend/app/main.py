@@ -15,7 +15,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from .analytics import field_risk
+from .analytics import field_risk, inspection_comparison, task_before_after, task_status_as_of
+from .recommendations import build_recommendations
 from .demo_seed import seed_demo
 from .schemas import FlightCreate, ImageCreate, InspectionCreate, LoginRequest, ObservationCreate, StatusChange, TaskCreate
 from .security import ROLES, allow, current_user, encode_token, secret
@@ -103,6 +104,13 @@ def startup():
         seed_demo(app.state.store)
 
 
+@app.on_event("shutdown")
+def shutdown():
+    if os.getenv("APP_MODE", "demo") == "postgres":
+        from .db import close_pool
+        close_pool()
+
+
 def page(items: list[dict], limit: int, offset: int) -> dict:
     return {"items": items[offset:offset+limit], "total": len(items), "limit": limit, "offset": offset}
 
@@ -184,8 +192,10 @@ def me(user: dict = Depends(current_user)):
 
 @app.get("/api/v1/fields")
 def fields(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), farm_id: int | None = None,
+           crop_id: int | None = None,
            s: DemoStore = Depends(store), user: dict = Depends(current_user)):
-    return page(ordering([f for f in s.fields.values() if farm_id is None or f["farm_id"] == farm_id]), limit, offset)
+    return page(ordering([f for f in s.fields.values() if (farm_id is None or f["farm_id"] == farm_id)
+                          and (crop_id is None or f["crop_id"] == crop_id)]), limit, offset)
 
 
 @app.get("/api/v1/fields/{field_id}")
@@ -218,8 +228,13 @@ def timeline(field_id: int, s: DemoStore = Depends(store), user: dict = Depends(
 
 @app.get("/api/v1/flights")
 def flights(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
-            status: str | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
-    return page(ordering([f for f in s.flights.values() if (field_id is None or f["field_id"] == field_id) and (status is None or f["status"] == status)]), limit, offset)
+            status: str | None = None, sort_by: Literal["id", "started_at", "code"] = "id",
+            sort_order: Literal["asc", "desc"] = "asc",
+            s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    rows = [f | {"image_count": sum(i["flight_id"] == f["id"] for i in s.images.values())}
+            for f in s.flights.values() if (field_id is None or f["field_id"] == field_id)
+            and (status is None or f["status"] == status)]
+    return page(sorted(rows, key=lambda row: (row[sort_by], row["id"]), reverse=sort_order == "desc"), limit, offset)
 
 
 @app.post("/api/v1/flights", status_code=201)
@@ -346,8 +361,17 @@ def download_image(image_id: int, s: DemoStore = Depends(store), user: dict = De
 
 @app.get("/api/v1/observations")
 def observations(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), field_id: int | None = None,
-                 quality: str | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
-    items = [o for o in s.observations.values() if (field_id is None or o["field_id"] == field_id) and (quality is None or o["quality"] == quality)]
+                 quality: str | None = None, ndvi_min: float | None = Query(None, ge=-1, le=1),
+                 ndvi_max: float | None = Query(None, ge=-1, le=1), issue_type: str | None = None,
+                 s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    if ndvi_min is not None and ndvi_max is not None and ndvi_min > ndvi_max:
+        fail(422, "validation_error", "ndvi_min не может быть больше ndvi_max")
+    matching_issues = {i["observation_id"] for i in s.issues.values() if i["type"] == issue_type} if issue_type else None
+    items = [o for o in s.observations.values() if (field_id is None or o["field_id"] == field_id)
+             and (quality is None or o["quality"] == quality)
+             and (ndvi_min is None or o["ndvi"] is not None and o["ndvi"] >= ndvi_min)
+             and (ndvi_max is None or o["ndvi"] is not None and o["ndvi"] <= ndvi_max)
+             and (matching_issues is None or o["id"] in matching_issues)]
     return page(ordering(items), limit, offset)
 
 
@@ -551,78 +575,46 @@ def drones(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
 
 @app.get("/api/v1/analytics/risks")
 def risks(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
-          field_id: int | None = None, farm_id: int | None = None, s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+          field_id: int | None = None, farm_id: int | None = None, crop_id: int | None = None,
+          s: DemoStore = Depends(store), user: dict = Depends(current_user)):
     rows = [field_risk(s, f["id"], as_of) for f in s.fields.values()
-            if (field_id is None or f["id"] == field_id) and (farm_id is None or f["farm_id"] == farm_id)]
+            if (field_id is None or f["id"] == field_id) and (farm_id is None or f["farm_id"] == farm_id)
+            and (crop_id is None or f["crop_id"] == crop_id)]
     return page(sorted(rows, key=lambda r: (r["score"] is None, -(r["score"] or 0), r["field_id"])), limit, offset)
 
 
 @app.get("/api/v1/analytics/comparison")
 def comparison(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0), s: DemoStore = Depends(store), user: dict = Depends(current_user)):
-    rows = []
-    for inspection in s.inspections.values():
-        if inspection["inspected_on"] > as_of.isoformat():
-            continue
-        explicit = s.flights.get(inspection["flight_id"]) if inspection["flight_id"] else None
-        if explicit and explicit["started_at"][:10] > as_of.isoformat():
-            explicit = None
-        candidates = [f for f in s.flights.values() if f["field_id"] == inspection["field_id"] and f["status"] == "completed"
-                      and f["started_at"][:10] <= as_of.isoformat()
-                      and abs((date.fromisoformat(f["started_at"][:10]) - date.fromisoformat(inspection["inspected_on"])).days) <= 3]
-        candidates.sort(key=lambda f: (abs((date.fromisoformat(f["started_at"][:10]) - date.fromisoformat(inspection["inspected_on"])).days), f["id"]))
-        matched = explicit or (candidates[0] if candidates else None)
-        rows.append({"inspection_id": inspection["id"], "field_id": inspection["field_id"],
-                     "flight_id": matched["id"] if matched else None,
-                     "match_type": "explicit" if explicit else "candidate" if matched else "unmatched",
-                     "days_apart": abs((date.fromisoformat(matched["started_at"][:10]) - date.fromisoformat(inspection["inspected_on"])).days) if matched else None})
+    rows = [inspection_comparison(s, item, as_of) for item in s.inspections.values()
+            if item["inspected_on"] <= as_of.isoformat()]
     return page(rows, limit, offset)
+
+
+@app.get("/api/v1/analytics/before-after")
+def before_after(as_of: date = Query(date(2026, 8, 31)), field_id: int | None = None,
+                 limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
+                 s: DemoStore = Depends(store), user: dict = Depends(current_user)):
+    rows = [task_before_after(s, task, as_of) for task in s.tasks.values()
+            if task.get("closed_on") and task["closed_on"] <= as_of.isoformat()
+            and (field_id is None or task["field_id"] == field_id)]
+    return page(sorted(rows, key=lambda row: row["task_id"]), limit, offset)
 
 
 @app.get("/api/v1/recommendations")
 def recommendations(as_of: date = Query(date(2026, 8, 31)), limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
                     field_filter: int | None = Query(None, alias="field_id"),
-                    rule: Literal["review_risk", "stale_flight", "retake", "overdue", "issue_without_task"] | None = None,
+                    rule: Literal["review_risk", "stale_flight", "retake", "overdue", "issue_without_task", "water_stress", "leaf_damage"] | None = None,
                     s: DemoStore = Depends(store), user: dict = Depends(current_user)):
-    rows = []
-    for candidate_id in s.fields:
-        if field_filter is not None and candidate_id != field_filter:
-            continue
-        field_id = candidate_id
-        score = field_risk(s, candidate_id, as_of)
-        if score["score"] is not None and score["score"] >= 70:
-            rows.append({"field_id": field_id, "rule": "review_risk", "reason": "Высокий учебный рейтинг риска",
-                         "evidence_ids": [], "action": "Проверить поле", "requires_confirmation": True})
-        field_flights = [f for f in s.flights.values() if f["field_id"] == field_id and f["status"] == "completed"
-                         and f["started_at"][:10] <= as_of.isoformat()]
-        if field_flights and (as_of - max(date.fromisoformat(f["started_at"][:10]) for f in field_flights)).days > 30:
-            latest = max(field_flights, key=lambda f: f["started_at"])
-            rows.append({"field_id": field_id, "rule": "stale_flight", "reason": "Нет обследования более 30 дней",
-                         "evidence_ids": [latest["id"]], "action": "Запланировать рейс", "requires_confirmation": True})
-        for observation in s.observations.values():
-            if observation["field_id"] == field_id and observation["quality"] == "retake":
-                parent = s.flights[observation["flight_id"]]
-                if parent["started_at"][:10] <= as_of.isoformat():
-                    rows.append({"field_id": field_id, "rule": "retake", "reason": "Фрагмент требует пересъёмки",
-                                 "evidence_ids": [observation["id"]], "action": "Повторить съёмку", "requires_confirmation": True})
-        for task_item in s.tasks.values():
-            if task_item["field_id"] == field_id and task_item["status"] in ("assigned", "in_progress") and task_item["due_date"] < as_of.isoformat() and task_item["created_at"][:10] <= as_of.isoformat():
-                rows.append({"field_id": field_id, "rule": "overdue", "reason": "Срок поручения истёк",
-                             "evidence_ids": [task_item["id"]], "action": "Проверить срок и статус", "requires_confirmation": True})
-        for issue in s.issues.values():
-            observation = s.observations[issue["observation_id"]]
-            observed_on = s.flights[observation["flight_id"]]["started_at"][:10]
-            if (issue["field_id"] == field_id and issue["status"] == "open" and observed_on <= as_of.isoformat()
-                    and not any(issue["id"] in t["issue_ids"] and t["status"] in ("assigned", "in_progress")
-                                and t["created_at"][:10] <= as_of.isoformat() for t in s.tasks.values())):
-                rows.append({"field_id": field_id, "rule": "issue_without_task", "reason": "Открытая проблема без действующего поручения",
-                             "evidence_ids": [issue["id"]], "action": "Запланировать осмотр", "requires_confirmation": True})
-    return page([row for row in rows if rule is None or row["rule"] == rule], limit, offset)
+    rows = build_recommendations(s, as_of)
+    return page([row for row in rows if (field_filter is None or row['field_id'] == field_filter)
+                 and (rule is None or row['rule'] == rule)], limit, offset)
 
 
 @app.get("/api/v1/dashboard")
-def dashboard(as_of: date = Query(date(2026, 8, 31)), farm_id: int | None = None,
+def dashboard(as_of: date = Query(date(2026, 8, 31)), farm_id: int | None = None, crop_id: int | None = None,
               s: DemoStore = Depends(store), user: dict = Depends(current_user)):
-    ids = {f["id"] for f in s.fields.values() if farm_id is None or f["farm_id"] == farm_id}
+    ids = {f["id"] for f in s.fields.values() if (farm_id is None or f["farm_id"] == farm_id)
+           and (crop_id is None or f["crop_id"] == crop_id)}
     flights = [f for f in s.flights.values() if f["field_id"] in ids and f["started_at"][:10] <= as_of.isoformat()]
     tasks = [t for t in s.tasks.values() if t["field_id"] in ids and t["created_at"][:10] <= as_of.isoformat()]
     return {"as_of": as_of, "fields": len(ids), "flights": len(flights),
@@ -630,8 +622,8 @@ def dashboard(as_of: date = Query(date(2026, 8, 31)), farm_id: int | None = None
             "cancelled_flights": sum(f["status"] == "cancelled" for f in flights),
             "observations": sum(o["field_id"] in ids and s.flights[o["flight_id"]]["started_at"][:10] <= as_of.isoformat()
                                 for o in s.observations.values()),
-            "open_tasks": sum(t["status"] in ("assigned", "in_progress") for t in tasks),
-            "risks": risks(as_of, 100, 0, None, farm_id, s, user)["items"]}
+            "open_tasks": sum(task_status_as_of(s, t, as_of) in ("assigned", "in_progress") for t in tasks),
+            "risks": risks(as_of, 100, 0, None, farm_id, crop_id, s, user)["items"]}
 
 
 @app.get("/api/v1/reference-data")

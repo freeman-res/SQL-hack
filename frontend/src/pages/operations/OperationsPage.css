@@ -22,5 +22,6 @@
 .ops-details dd { margin: 5px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ops-issue { padding: 14px 0; border-top: 1px solid #dce1dc; overflow-wrap: anywhere; }
 .ops-issue button { margin-right: 10px; }
+.ops-image-preview { display: block; max-width: min(100%, 700px); max-height: 500px; object-fit: contain; margin: 12px 0; }
 .ops-notice { padding: 12px; background: #e4f2e7; color: #234b30; border-radius: 6px; }
 @media (max-width: 760px) { .ops-panel { padding: 14px; } }

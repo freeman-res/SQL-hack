@@ -17,6 +17,8 @@ export default function RecommendationsPage() {
 
   const [offset, setOffset] = useState(0);
   const [asOf, setAsOf] = useState(DEFAULT_AS_OF);
+  const [fieldId, setFieldId] = useState('');
+  const [rule, setRule] = useState('');
 
   const [state, setState] = useState<RecommendationsState>({
     status: "loading",
@@ -31,7 +33,9 @@ export default function RecommendationsPage() {
       setState({ status: "loading" });
 
       try {
-        const data = await getRecommendations(api, asOf, controller.signal, offset);
+        const data = await getRecommendations(api, asOf, controller.signal, offset, {
+          fieldId: fieldId ? Number(fieldId) : undefined, rule,
+        });
 
         if (controller.signal.aborted) {
           return;
@@ -68,7 +72,7 @@ export default function RecommendationsPage() {
     return () => {
       controller.abort();
     };
-  }, [api, asOf, offset, requestNumber]);
+  }, [api, asOf, offset, fieldId, rule, requestNumber]);
 
   function handleRetry() {
     setRequestNumber((current) => current + 1);
@@ -86,6 +90,18 @@ export default function RecommendationsPage() {
     <div className="dashboard">
       <div className="dashboard__meta">
         <DateSliceInput key={asOf} value={asOf} onApply={handleApplyDate} />
+        <label>Поле (ID) <input type="number" min="1" step="1" value={fieldId}
+          onChange={event => { setFieldId(event.target.value); setOffset(0); }} /></label>
+        <label>Причина <select value={rule} onChange={event => { setRule(event.target.value); setOffset(0); }}>
+          <option value="">Все рекомендации</option>
+          <option value="review_risk">Высокий риск</option>
+          <option value="stale_flight">Давний рейс</option>
+          <option value="retake">Пересъёмка</option>
+          <option value="overdue">Просрочено</option>
+          <option value="issue_without_task">Проблема без поручения</option>
+          <option value="water_stress">Недостаток влаги</option>
+          <option value="leaf_damage">Повреждение листьев</option>
+        </select></label>
       </div>
 
       {state.status === "loading" && (

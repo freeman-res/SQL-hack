@@ -1,7 +1,6 @@
 """Application users kept in agro.users; DB LOGIN credentials stay server-side."""
 import hashlib
 import hmac
-import os
 import secrets
 
 
@@ -28,12 +27,11 @@ def verify_password(password: str, encoded: str) -> bool:
 
 
 def user_row(login: str | None = None, user_id: int | None = None):
-    import psycopg
-    from psycopg.rows import dict_row
+    from .db import get_pool
 
     if login is None and user_id is None:
         raise ValueError("Укажи login или user_id")
-    with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as conn:
+    with get_pool().connection() as conn:
         return conn.execute("""
             SELECT u.id,u.login,u.password_hash,u.active,u.agronomist_id,
                    array_agg(r.code ORDER BY r.code) AS roles

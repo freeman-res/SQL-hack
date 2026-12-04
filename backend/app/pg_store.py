@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from copy import deepcopy
 from datetime import date, datetime
 from decimal import Decimal
+from pathlib import Path
+from .db import get_pool
 
 
 def _json(value):
@@ -19,14 +21,35 @@ def _json(value):
 class PostgresStore:
     postgres = True
 
-    def __init__(self):
-        import psycopg
-        from psycopg.rows import dict_row
+    def risk_rows(self, as_of: date) -> dict[int, dict]:
+        """Use the SQL calculation for PostgreSQL, once per request and cutoff."""
+        if not hasattr(self, "_risks_by_date"):
+            self._risks_by_date = {}
+        if as_of not in self._risks_by_date:
+            from .analytics import WEIGHTS, FACTOR_REASONS
 
+            query = (Path(__file__).resolve().parents[2] / "database" / "analytics" / "field_risk.sql").read_text(encoding="utf-8")
+            with get_pool().connection() as connection:
+                rows = connection.execute(query, (as_of,)).fetchall()
+            result = {}
+            for row in rows:
+                factors = [{"code": code, "value": _json(row[code]), "weight": weight,
+                            "reason": "Нет данных" if row[code] is None else FACTOR_REASONS[code]}
+                           for code, weight in WEIGHTS.items()]
+                score = row["score"]
+                coverage = float(row["coverage"])
+                result[row["field_id"]] = {"field_id": row["field_id"], "score": score,
+                    "level": "unknown" if score is None else "high" if score >= 70 else "medium" if score >= 40 else "low",
+                    "coverage": coverage, "as_of": as_of.isoformat(),
+                    "warning": "Недостаточно данных" if coverage < .6 else None, "factors": factors}
+            self._risks_by_date[as_of] = result
+        return self._risks_by_date[as_of]
+
+    def __init__(self):
         dsn = os.environ.get("DATABASE_URL")
         if not dsn:
             raise RuntimeError("DATABASE_URL обязателен для APP_MODE=postgres")
-        with psycopg.connect(dsn, row_factory=dict_row) as connection:
+        with get_pool().connection() as connection:
             with connection.transaction():
                 connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 connection.execute("SET LOCAL TIME ZONE 'UTC'")
@@ -103,19 +126,15 @@ class PostgresStore:
     @staticmethod
     @contextmanager
     def transaction(actor_id):
-        import psycopg
-        from psycopg.rows import dict_row
-
-        with psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row) as connection:
+        with get_pool().connection() as connection:
             connection.execute("SET LOCAL TIME ZONE 'UTC'")
             connection.execute("SELECT set_config('agro.actor_id',%s,true)", (str(actor_id),))
             yield connection
 
     @classmethod
     def verify(cls):
-        import psycopg
-        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
-            if connection.execute("SELECT agro.api_contract_version()").fetchone()[0] != 1:
+        with get_pool().connection() as connection:
+            if connection.execute("SELECT agro.api_contract_version() AS version").fetchone()["version"] != 1:
                 raise RuntimeError("Примените миграцию 005_api_integration.sql")
             imported = connection.execute("""
                 SELECT 1 FROM agro.import_batches WHERE status='success'

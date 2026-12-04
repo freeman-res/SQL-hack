@@ -8,6 +8,7 @@ interface ApiRequestOptions {
   token?: string;
   signal?: AbortSignal;
   onUnauthorized?: () => void;
+  responseType?: "blob";
 }
 
 export class ApiError extends Error {
@@ -60,7 +61,7 @@ export async function apiRequest<T>(
     Accept: "application/json",
   });
 
-  if (options.body !== undefined) {
+  if (options.body !== undefined && !(options.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -69,13 +70,14 @@ export async function apiRequest<T>(
   }
 
   let response: Response;
+  const endpoint = path.replace(/^\/+/, "").replace(/^api\/v1\//, "");
 
   try {
-    response = await fetch(`${API_BASE_URL}/${path.replace(/^\/+/, "")}`, {
+    response = await fetch(`${API_BASE_URL}/${endpoint}`, {
       method: options.method ?? "GET",
       headers,
-      body:
-        options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.body === undefined ? undefined :
+        options.body instanceof FormData ? options.body : JSON.stringify(options.body),
       signal: options.signal,
     });
   } catch (error: unknown) {
@@ -88,6 +90,10 @@ export async function apiRequest<T>(
       0,
       "network_error",
     );
+  }
+
+  if (response.ok && options.responseType === "blob") {
+    return await response.blob() as T;
   }
 
   const text = await response.text();

@@ -16,20 +16,24 @@ import type { AuthSession } from "./api/auth";
 import type { Section } from "./sections";
 import { subsections } from "./subsections";
 import type { Subsection } from "./subsections";
+import { readRoute, recordFromRoute, routeFor } from "./navigation";
+import type { Route } from "./navigation";
 import "./App.css";
 
 export default function App() {
+  const initialRoute = readRoute(window.location.pathname);
   const [session, setSession] = useState<AuthSession | null>(null);
 
   const [previewApi, setPreviewApi] = useState<ProtectedApi | null>(null);
 
-  const [activeSection, setActiveSection] = useState<Section>("Обзор");
+  const [activeSection, setActiveSection] = useState<Section>(initialRoute.section);
 
   const [activeSubsection, setActiveSubsection] = useState<Subsection>(
-    subsections["Обзор"][0],
+    initialRoute.subsection,
   );
 
-  const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null);
+  const [selectedFieldId, setSelectedFieldId] = useState<number | null>(initialRoute.fieldId);
+  const [routePath, setRoutePath] = useState(window.location.pathname);
 
   const httpApi = useMemo<ProtectedApi | null>(() => {
     if (!session) {
@@ -53,6 +57,16 @@ export default function App() {
             setSession((current) =>
               current?.accessToken === token ? null : current,
             );
+          },
+        });
+      },
+      getBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+        return apiRequest<Blob>(path, {
+          token,
+          signal,
+          responseType: "blob",
+          onUnauthorized: () => {
+            setSession((current) => current?.accessToken === token ? null : current);
           },
         });
       },
@@ -87,15 +101,34 @@ export default function App() {
     };
   }, [session]);
 
-  function resetNavigation() {
-    setActiveSection("Обзор");
-    setActiveSubsection(subsections["Обзор"][0]);
-    setSelectedFieldId(null);
+  function applyRoute(route: Route, push = true) {
+    const path = routeFor(route.section, route.subsection, route.fieldId);
+    if (push && window.location.pathname !== path) window.history.pushState(null, '', path);
+    setActiveSection(route.section);
+    setActiveSubsection(route.subsection);
+    setSelectedFieldId(route.fieldId);
+    setRoutePath(window.location.pathname);
   }
+
+  function resetNavigation() {
+    applyRoute(readRoute('/'));
+  }
+
+  useEffect(() => {
+    const onPopState = () => {
+      const route = readRoute(window.location.pathname);
+      setActiveSection(route.section);
+      setActiveSubsection(route.subsection);
+      setSelectedFieldId(route.fieldId);
+      setRoutePath(window.location.pathname);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   function handleAuthenticated(nextSession: AuthSession) {
     setPreviewApi(null);
-    resetNavigation();
+    applyRoute(readRoute(window.location.pathname), false);
     setSession(nextSession);
   }
 
@@ -117,21 +150,19 @@ export default function App() {
   }
 
   function handleSectionChange(section: Section) {
-    if (section === activeSection) {
-      return;
-    }
+    applyRoute({ section, subsection: subsections[section][0], fieldId: null });
+  }
 
-    setActiveSection(section);
-    setActiveSubsection(subsections[section][0]);
+  function handleSubsectionChange(subsection: Subsection) {
+    applyRoute({ section: activeSection, subsection, fieldId: selectedFieldId });
   }
 
   function handleSelectField(fieldId: number) {
-    setSelectedFieldId(fieldId);
-    setActiveSubsection("Карточка");
+    applyRoute({ section: "Поля", subsection: "Карточка", fieldId });
   }
 
   function handleBackToFields() {
-    setActiveSubsection("Список полей");
+    applyRoute({ section: "Поля", subsection: "Список полей", fieldId: null });
   }
 
   function renderFieldPage(fieldId: number) {
@@ -141,8 +172,8 @@ export default function App() {
           <FieldDetailsPage
             key={fieldId}
             fieldId={fieldId}
-            onOpenNdvi={() => setActiveSubsection("NDVI")}
-            onOpenEvents={() => setActiveSubsection("События")}
+            onOpenNdvi={() => applyRoute({ section: "Поля", subsection: "NDVI", fieldId })}
+            onOpenEvents={() => applyRoute({ section: "Поля", subsection: "События", fieldId })}
           />
         );
 
@@ -161,7 +192,7 @@ export default function App() {
     if (activeSection === "Обзор") {
       switch (activeSubsection) {
         case "Сводка":
-          return <DashboardPage />;
+          return <DashboardPage onSelectField={handleSelectField} />;
 
         case "Риски":
           return <RisksPage />;
@@ -213,7 +244,8 @@ export default function App() {
       );
     }
 
-    return <OperationsPage key={`${activeSection}-${activeSubsection}`} section={activeSection} subsection={activeSubsection} />;
+    return <OperationsPage key={`${activeSection}-${activeSubsection}-${routePath}`} section={activeSection}
+      subsection={activeSubsection} initialRecord={recordFromRoute(routePath)} />;
   }
 
   const isPreview = import.meta.env.DEV && previewApi !== null;
@@ -235,7 +267,7 @@ export default function App() {
         activeSection={activeSection}
         activeSubsection={activeSubsection}
         onSectionChange={handleSectionChange}
-        onSubsectionChange={setActiveSubsection}
+        onSubsectionChange={handleSubsectionChange}
       >
         {isPreview && (
           <div className="preview-notice">
