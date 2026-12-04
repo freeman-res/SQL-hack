@@ -378,3 +378,32 @@
     padding: 18px;
   }
 }
+
+.fields-page__filters {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 16px;
+  min-width: 0;
+}
+
+.fields-page__filters > .field-search {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.fields-page__filters > button {
+  margin-left: auto;
+}
+
+.fields-state--empty {
+  border-color: #dfe6d8;
+  background: #edf3e6;
+}
+
+@media (max-width: 700px) {
+  .fields-page__filters > .field-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

@@ -113,7 +113,15 @@
   overflow-wrap: anywhere;
 }
 
+.flight-images__forms {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
 .flight-images__registration {
+  display: grid;
+  gap: 14px;
   min-width: 0;
 }
 
@@ -151,6 +159,7 @@
   width: 100%;
   height: 46px;
   min-height: 46px;
+  min-width: 0;
   box-sizing: border-box;
   padding: 10px 12px;
   border: 1px solid #d5ddce;
@@ -213,7 +222,7 @@
   cursor: pointer;
 }
 
-.flight-images .flight-images__metadata-button:hover,
+.flight-images .flight-images__metadata-button:hover:not(:disabled),
 .flight-images .flight-images__open:hover:not(:disabled) {
   border-color: #bccbb1;
   background: #edf3e6;
@@ -221,7 +230,10 @@
 
 .flight-images .flight-images__metadata-button:focus-visible,
 .flight-images .flight-images__open:focus-visible,
-.flight-images__capture-field input:focus-visible {
+.flight-images__capture-field input:focus-visible,
+.flight-images__dropzone button:focus-visible,
+.flight-images__remove-file:focus-visible,
+.flight-images__archive-summary:focus-visible {
   outline: 3px solid #91baa5;
   outline-offset: 3px;
 }
@@ -256,20 +268,125 @@
   display: none;
 }
 
-.flight-images__selected-file {
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+.flight-images__dropzone {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 250px;
+  box-sizing: border-box;
+  padding: 28px 20px;
+  border: 2px dashed #bdcdb5;
+  border-radius: 16px;
+  background: #ffffff;
+  text-align: center;
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.flight-images__dropzone--active {
+  border-color: #306b54;
+  background: #edf3e6;
+}
+
+.flight-images__dropzone--disabled {
+  opacity: 0.6;
+}
+
+.flight-images__drop-icon {
+  width: 48px;
+  height: 48px;
+  color: #306b54;
+}
+
+.flight-images__drop-title {
   margin: 0;
+  color: #293628;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.flight-images__drop-description {
+  margin: 0;
+  color: #657060;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.flight-images__file-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
   padding: 16px;
   border: 1px solid #e1e6da;
   border-radius: 12px;
   background: #ffffff;
 }
 
+.flight-images__file-icon {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  margin-top: 3px;
+  color: #306b54;
+}
+
+.flight-images__selected-file {
+  flex: 1;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  margin: 0;
+}
+
+.flight-images .flight-images__remove-file {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 6px;
+  border: 1px solid #d5ddce;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #657060;
+  cursor: pointer;
+}
+
+.flight-images__remove-file svg {
+  width: 20px;
+  height: 20px;
+}
+
+.flight-images .flight-images__remove-file:hover:not(:disabled) {
+  border-color: #bccbb1;
+  background: #edf3e6;
+  color: #306b54;
+}
+
+.flight-images__check-success {
+  margin: 0;
+  color: #306b54;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.flight-images__capture-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 240px));
+  gap: 16px;
+}
+
 .flight-images__capture-field {
   display: grid;
   gap: 8px;
   width: 100%;
-  max-width: 360px;
+  min-width: 0;
   color: #657060;
   font-size: 14px;
 }
@@ -296,6 +413,35 @@
   overflow-wrap: anywhere;
 }
 
+.flight-images__upload .flight-images__error {
+  margin: 0;
+}
+
+.flight-images__archive {
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #e1e6da;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.flight-images__archive-summary {
+  border-radius: 4px;
+  color: #306b54;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.flight-images__archive-summary::marker {
+  color: #657060;
+}
+
+.flight-images__archive[open] > .flight-images__archive-summary {
+  margin-bottom: 18px;
+}
+
 .flight-images__preview {
   display: grid;
   justify-items: start;
@@ -316,6 +462,21 @@
   cursor: default;
 }
 
+.flight-images__capture-field input:disabled {
+  opacity: 0.6;
+}
+
+.flight-images__delete {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.flight-images__delete .flight-images__error {
+  margin: 0;
+}
+
 @media (max-width: 760px) {
   .flight-images .flight-images__registration > .ops-panel,
   .flight-images__upload {
@@ -328,7 +489,28 @@
     padding: 16px;
   }
 
-  .flight-images__selected-file {
+  .flight-images__dropzone {
+    min-height: 230px;
+    padding: 24px 14px;
+  }
+
+  .flight-images__selected-file,
+  .flight-images__capture-fields {
     grid-template-columns: 1fr;
+  }
+
+  .flight-images__file-card {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .flight-images__archive {
+    padding: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flight-images__dropzone {
+    transition: none;
   }
 }

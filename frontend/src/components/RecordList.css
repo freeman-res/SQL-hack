@@ -430,3 +430,107 @@
   min-height: 46px;
   margin-left: auto;
 }
+
+.record-list.record-list--fields .record-list__filter-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.record-list.record-list--fields .record-list__filter-actions > button {
+  height: 46px;
+  min-height: 46px;
+  margin-left: 0;
+}
+
+.record-list.record-list--fields .record-list__button--reset {
+  border-color: #bccbb1;
+  background: #edf3e6;
+  color: #4d653d;
+}
+
+.record-list.record-list--fields
+  .record-list__button--reset:hover:not(:disabled) {
+  border-color: #bccbb1;
+  background: #e1ead8;
+}
+
+@media (max-width: 760px) {
+  .record-list.record-list--fields .record-list__filter-actions {
+    justify-content: flex-end;
+    width: 100%;
+  }
+}
+
+.record-list__empty {
+  display: grid;
+  justify-items: start;
+  gap: 20px;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid #dfe6d8;
+  border-radius: 16px;
+  background: #edf3e6;
+  color: #293628;
+}
+
+.record-list__empty h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.record-list__empty p {
+  margin: 0;
+  color: #657060;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.record-list__empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.record-list__empty .record-list__empty-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #306b54;
+  border-radius: 10px;
+  background: #306b54;
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.record-list__empty .record-list__empty-retry:hover {
+  border-color: #255640;
+  background: #255640;
+}
+
+.record-list__empty .record-list__empty-retry:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .record-list__empty {
+    padding: 18px;
+  }
+}
+
+.record-list.record-list--fields .record-list__table-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+}

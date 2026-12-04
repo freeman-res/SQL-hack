@@ -5,7 +5,11 @@ import type {
   RecommendationFilters,
   RecommendationRule,
 } from "../../api/overview";
-import type { RecommendationsResponse } from "../../api/types";
+import type {
+  Field,
+  PaginatedResponse,
+  RecommendationsResponse,
+} from "../../api/types";
 import DateSliceInput from "../../components/DateSliceInput";
 import FieldSearch from "../../components/FieldSearch";
 import "./DashboardPage.css";
@@ -20,34 +24,17 @@ const recommendationRules: {
   value: RecommendationRule;
   label: string;
 }[] = [
-  {
-    value: "review_risk",
-    label: "Проверка риска",
-  },
-  {
-    value: "stale_flight",
-    label: "Необходим повторный облёт",
-  },
-  {
-    value: "retake",
-    label: "Повторная съёмка",
-  },
-  {
-    value: "overdue",
-    label: "Просроченное поручение",
-  },
-  {
-    value: "issue_without_task",
-    label: "Проблема без поручения",
-  },
+  { value: "review_risk", label: "Проверка риска" },
+  { value: "stale_flight", label: "Необходим повторный облёт" },
+  { value: "retake", label: "Повторная съёмка" },
+  { value: "overdue", label: "Просроченное поручение" },
+  { value: "issue_without_task", label: "Проблема без поручения" },
 ];
 
 function isRecommendationsResponse(
   value: unknown,
 ): value is RecommendationsResponse {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
+  if (typeof value !== "object" || value === null) return false;
 
   const page = value as Partial<RecommendationsResponse>;
 
@@ -70,14 +57,16 @@ export default function RecommendationsPage({
   onFiltersChange,
 }: RecommendationsPageProps) {
   const ruleInputId = useId();
-
   const [requestNumber, setRequestNumber] = useState(0);
   const [searchResetNumber, setSearchResetNumber] = useState(0);
 
-  const path = getRecommendationsPath(filters);
-
   const { data, error, loading } = useResource<RecommendationsResponse | null>(
-    path,
+    getRecommendationsPath(filters),
+    requestNumber,
+  );
+
+  const fieldRegistry = useResource<PaginatedResponse<Field> | null>(
+    "/fields?limit=1&offset=0",
     requestNumber,
   );
 
@@ -89,14 +78,10 @@ export default function RecommendationsPage({
       : null;
 
   const errorMessage = error ?? responseError;
-
   const hasActiveFilters = filters.fieldId !== null || filters.rule !== "";
 
   function changeFilters(patch: Partial<RecommendationFilters>) {
-    onFiltersChange({
-      ...filters,
-      ...patch,
-    });
+    onFiltersChange({ ...filters, ...patch });
   }
 
   function handleRetry() {
@@ -105,10 +90,7 @@ export default function RecommendationsPage({
 
   function handleApplyDate(nextDate: string) {
     if (nextDate !== filters.asOf) {
-      changeFilters({
-        asOf: nextDate,
-        offset: 0,
-      });
+      changeFilters({ asOf: nextDate, offset: 0 });
     }
   }
 
@@ -124,13 +106,7 @@ export default function RecommendationsPage({
   }
 
   function handleResetFilters() {
-    changeFilters({
-      fieldId: null,
-      rule: "",
-      offset: 0,
-    });
-
-    // Очищает также введённый текст, если поле ещё не было выбрано.
+    changeFilters({ fieldId: null, rule: "", offset: 0 });
     setSearchResetNumber((current) => current + 1);
   }
 
@@ -147,16 +123,28 @@ export default function RecommendationsPage({
         />
       </div>
 
+      <p className="recommendations-page__count">
+        Всего полей:{" "}
+        <strong>
+          {fieldRegistry.loading
+            ? "…"
+            : fieldRegistry.error || !fieldRegistry.data
+              ? "—"
+              : fieldRegistry.data.total.toLocaleString("ru-RU")}
+        </strong>
+      </p>
+
+      {fieldRegistry.error && (
+        <p className="recommendations-page__count-error" role="alert">
+          Не удалось получить количество полей: {fieldRegistry.error}
+        </p>
+      )}
+
       <div className="recommendations-page__filters">
         <FieldSearch
           key={searchResetNumber}
           value={filters.fieldId}
-          onChange={(fieldId) =>
-            changeFilters({
-              fieldId,
-              offset: 0,
-            })
-          }
+          onChange={(fieldId) => changeFilters({ fieldId, offset: 0 })}
           label="Поиск"
           placeholder="Введите название, код или ID поля"
         />
@@ -178,13 +166,23 @@ export default function RecommendationsPage({
           </select>
         </label>
 
-        <button
-          className="recommendations-page__reset"
-          type="button"
-          onClick={handleResetFilters}
-        >
-          Сбросить фильтры
-        </button>
+        <div className="recommendations-page__actions">
+          <button
+            className="recommendations-page__reset"
+            type="button"
+            onClick={handleResetFilters}
+          >
+            Сбросить фильтры
+          </button>
+
+          <button
+            className="recommendations-page__refresh"
+            type="button"
+            onClick={handleRetry}
+          >
+            Обновить
+          </button>
+        </div>
       </div>
 
       {loading && (
@@ -203,7 +201,6 @@ export default function RecommendationsPage({
             <h2 className="dashboard__section-title">
               Не удалось загрузить рекомендации
             </h2>
-
             <p className="dashboard__muted">{errorMessage}</p>
           </div>
 
@@ -249,7 +246,7 @@ export default function RecommendationsPage({
         </section>
       )}
 
-      {!loading && !errorMessage && page !== null && page.items.length > 0 && (
+      {!loading && !errorMessage && page && page.items.length > 0 && (
         <section aria-labelledby="recommendations-list-title">
           <h2
             id="recommendations-list-title"
@@ -275,7 +272,6 @@ export default function RecommendationsPage({
                   </div>
 
                   <h3 className="recommendation-card__title">{item.action}</h3>
-
                   <p className="recommendation-card__reason">{item.reason}</p>
 
                   {item.evidence_ids.length > 0 && (
@@ -315,9 +311,7 @@ export default function RecommendationsPage({
               type="button"
               disabled={page.offset + page.items.length >= page.total}
               onClick={() =>
-                changeFilters({
-                  offset: page.offset + page.limit,
-                })
+                changeFilters({ offset: page.offset + page.limit })
               }
             >
               Далее

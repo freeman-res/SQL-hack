@@ -212,109 +212,103 @@ export default function TaskListPage({
         onListStateChange={updateState}
         onSelect={onSelect}
         fieldSearchResetKey={searchResetNumber}
-        additionalFilters={
-          <div className="task-list__extra">
-            <form className="task-list__dates" onSubmit={applyDates} noValidate>
-              <div className="task-list__date-row">
-                <label className="task-list__control" htmlFor={fromId}>
-                  Срок выполнения с
-                  <input
-                    id={fromId}
-                    name="due_from"
-                    type="text"
-                    placeholder="ДД.ММ.ГГГГ"
-                    maxLength={10}
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={fromText}
-                    aria-invalid={dateError ? true : undefined}
-                    aria-describedby={dateError ? errorId : undefined}
-                    onChange={(event) => {
-                      setDateDraft({
-                        forRange: rangeKey,
-                        from: event.target.value,
-                        to: toText,
-                      });
-                      setDateError(null);
-                    }}
-                  />
-                </label>
-
-                <label className="task-list__control" htmlFor={toId}>
-                  Срок выполнения по
-                  <input
-                    id={toId}
-                    name="due_to"
-                    type="text"
-                    placeholder="ДД.ММ.ГГГГ"
-                    maxLength={10}
-                    autoComplete="off"
-                    spellCheck={false}
-                    value={toText}
-                    aria-invalid={dateError ? true : undefined}
-                    aria-describedby={dateError ? errorId : undefined}
-                    onChange={(event) => {
-                      setDateDraft({
-                        forRange: rangeKey,
-                        from: fromText,
-                        to: event.target.value,
-                      });
-                      setDateError(null);
-                    }}
-                  />
-                </label>
-
-                <button
-                  className="record-list__button task-list__button"
-                  type="submit"
-                >
-                  Применить даты
-                </button>
-              </div>
-
-              {dateError && (
-                <p id={errorId} className="task-list__error" role="alert">
-                  {dateError}
-                </p>
-              )}
-            </form>
-
-            <div className="task-list__sort-row">
-              <label className="task-list__control task-list__sort">
-                Сортировка
-                <select
-                  value={query.sort_by}
-                  onChange={(event) =>
-                    changeQuery({ sort_by: event.target.value })
-                  }
-                >
-                  <option value="id">По номеру поручения</option>
-                  <option value="due_date">По сроку выполнения</option>
-                  <option value="created_at">По дате создания</option>
-                </select>
+        refreshPlacement="filters"
+        additionalFiltersPosition="before"
+        onResetFilters={resetFilters}
+        topFilters={
+          <form className="task-list__dates" onSubmit={applyDates} noValidate>
+            <div className="task-list__date-row">
+              <label className="task-list__control" htmlFor={fromId}>
+                Срок выполнения с
+                <input
+                  id={fromId}
+                  name="due_from"
+                  type="text"
+                  placeholder="ДД.ММ.ГГГГ"
+                  maxLength={10}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={fromText}
+                  aria-invalid={dateError ? true : undefined}
+                  aria-describedby={dateError ? errorId : undefined}
+                  onChange={(event) => {
+                    setDateDraft({
+                      forRange: rangeKey,
+                      from: event.target.value,
+                      to: toText,
+                    });
+                    setDateError(null);
+                  }}
+                />
               </label>
 
-              <label className="task-list__control task-list__order">
-                Порядок
-                <select
-                  value={query.sort_order}
-                  onChange={(event) =>
-                    changeQuery({ sort_order: event.target.value })
-                  }
-                >
-                  <option value="asc">По возрастанию</option>
-                  <option value="desc">По убыванию</option>
-                </select>
+              <label className="task-list__control" htmlFor={toId}>
+                Срок выполнения по
+                <input
+                  id={toId}
+                  name="due_to"
+                  type="text"
+                  placeholder="ДД.ММ.ГГГГ"
+                  maxLength={10}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={toText}
+                  aria-invalid={dateError ? true : undefined}
+                  aria-describedby={dateError ? errorId : undefined}
+                  onChange={(event) => {
+                    setDateDraft({
+                      forRange: rangeKey,
+                      from: fromText,
+                      to: event.target.value,
+                    });
+                    setDateError(null);
+                  }}
+                />
               </label>
 
               <button
-                className="record-list__button task-list__button task-list__reset"
-                type="button"
-                onClick={resetFilters}
+                className="record-list__button task-list__button task-list__button--soft"
+                type="submit"
               >
-                Сбросить фильтры
+                Применить
               </button>
             </div>
+
+            {dateError && (
+              <p id={errorId} className="task-list__error" role="alert">
+                {dateError}
+              </p>
+            )}
+          </form>
+        }
+        additionalFilters={
+          <div className="task-list__sort-row">
+            <label className="task-list__control task-list__sort">
+              Сортировка
+              <select
+                value={query.sort_by}
+                onChange={(event) =>
+                  changeQuery({ sort_by: event.target.value })
+                }
+              >
+                <option value="id">По номеру поручения</option>
+                <option value="due_date">По сроку выполнения</option>
+                <option value="created_at">По дате создания</option>
+              </select>
+            </label>
+
+            <label className="task-list__control task-list__order">
+              Порядок
+              <select
+                value={query.sort_order}
+                onChange={(event) =>
+                  changeQuery({ sort_order: event.target.value })
+                }
+              >
+                <option value="asc">По возрастанию</option>
+                <option value="desc">По убыванию</option>
+              </select>
+            </label>
           </div>
         }
       />

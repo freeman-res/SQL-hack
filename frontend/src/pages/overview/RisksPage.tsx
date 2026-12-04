@@ -77,14 +77,10 @@ export default function RisksPage({
   });
 
   const [requestNumber, setRequestNumber] = useState(0);
-
   const currentFilters = filters && onFiltersChange ? filters : localFilters;
 
   function changeFilters(patch: Partial<RiskFilters>) {
-    const nextFilters = {
-      ...currentFilters,
-      ...patch,
-    };
+    const nextFilters = { ...currentFilters, ...patch };
 
     if (filters && onFiltersChange) {
       onFiltersChange(nextFilters);
@@ -102,20 +98,10 @@ export default function RisksPage({
   >(path, requestNumber);
 
   const page =
-    data &&
-    typeof data === "object" &&
-    "items" in data &&
-    Array.isArray(data.items)
-      ? data
-      : null;
+    data && "items" in data && Array.isArray(data.items) ? data : null;
 
   const dashboard =
-    data &&
-    typeof data === "object" &&
-    "risks" in data &&
-    Array.isArray(data.risks)
-      ? data
-      : null;
+    data && "risks" in data && Array.isArray(data.risks) ? data : null;
 
   const responseError =
     !loading && !error && data != null && (serverFiltering ? !page : !dashboard)
@@ -136,18 +122,8 @@ export default function RisksPage({
 
   function handleApplyDate(nextDate: string) {
     if (nextDate !== currentFilters.asOf) {
-      changeFilters({
-        asOf: nextDate,
-        offset: 0,
-      });
+      changeFilters({ asOf: nextDate, offset: 0 });
     }
-  }
-
-  function handleFieldChange(fieldId: number | null) {
-    changeFilters({
-      fieldId,
-      offset: 0,
-    });
   }
 
   return (
@@ -160,11 +136,30 @@ export default function RisksPage({
         />
       </div>
 
+      {serverFiltering && !loading && !errorMessage && (
+        <p className="risks-results__count">
+          Всего полей:{" "}
+          <strong>{(page?.total ?? 0).toLocaleString("ru-RU")}</strong>
+        </p>
+      )}
+
       {serverFiltering && (
         <FieldSearch
           value={currentFilters.fieldId}
-          onChange={handleFieldChange}
+          onChange={(fieldId) => changeFilters({ fieldId, offset: 0 })}
         />
+      )}
+
+      {serverFiltering && (
+        <div className="risks-results">
+          <h2 id="risks-fields-title" className="dashboard__section-title">
+            Оценки по полям
+          </h2>
+
+          <button className="risks-refresh" type="button" onClick={handleRetry}>
+            Обновить
+          </button>
+        </div>
       )}
 
       {loading && (
@@ -183,7 +178,6 @@ export default function RisksPage({
             <h2 className="dashboard__section-title">
               Не удалось загрузить риски
             </h2>
-
             <p className="dashboard__muted">{errorMessage}</p>
           </div>
 
@@ -231,18 +225,13 @@ export default function RisksPage({
 
       {!loading && !errorMessage && risks.length > 0 && (
         <section aria-labelledby="risks-fields-title">
-          <div className="risks-results">
-            <h2 id="risks-fields-title" className="dashboard__section-title">
-              Оценки по полям
-            </h2>
-
-            {serverFiltering && page && (
-              <p className="risks-results__count">
-                Найдено полей:{" "}
-                <strong>{page.total.toLocaleString("ru-RU")}</strong>
-              </p>
-            )}
-          </div>
+          {!serverFiltering && (
+            <div className="risks-results">
+              <h2 id="risks-fields-title" className="dashboard__section-title">
+                Оценки по полям
+              </h2>
+            </div>
+          )}
 
           <div className="risks-grid">
             {risks.map((risk) => (
@@ -325,9 +314,7 @@ export default function RisksPage({
                 type="button"
                 disabled={page.offset + page.items.length >= page.total}
                 onClick={() =>
-                  changeFilters({
-                    offset: page.offset + page.limit,
-                  })
+                  changeFilters({ offset: page.offset + page.limit })
                 }
               >
                 Далее

@@ -14,9 +14,10 @@ import "./FieldsPage.css";
 
 interface FieldNdviPageProps {
   fieldId: number;
+  onBack?: () => void;
 }
 
-export default function FieldNdviPage({ fieldId }: FieldNdviPageProps) {
+export default function FieldNdviPage({ fieldId, onBack }: FieldNdviPageProps) {
   const api = useApi();
   const [asOf, setAsOf] = useState(DEFAULT_AS_OF);
 
@@ -96,6 +97,18 @@ export default function FieldNdviPage({ fieldId }: FieldNdviPageProps) {
           );
         }}
       </FieldResource>
+
+      {onBack && (
+        <div>
+          <button
+            className="fields-button fields-button--secondary"
+            type="button"
+            onClick={onBack}
+          >
+            Назад
+          </button>
+        </div>
+      )}
     </div>
   );
 }

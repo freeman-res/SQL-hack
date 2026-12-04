@@ -10,6 +10,7 @@ import {
 } from "../../api/flightImages";
 import { display } from "../../utils/formatters";
 import FlightImageUpload from "./FlightImageUpload";
+import ImageDeleteButton from "./ImageDeleteButton";
 import "./FlightImages.css";
 
 interface FlightImagesProps {
@@ -21,6 +22,16 @@ interface FlightImagesProps {
 
   onImage?: (id: number) => void;
   onBack: () => void;
+
+  onDeleteImage?: (imageId: number, signal?: AbortSignal) => Promise<void>;
+}
+
+interface ImageItemProps {
+  image: Row;
+  canDelete: boolean;
+  onDelete?: (imageId: number, signal?: AbortSignal) => Promise<void>;
+  onDeleted: () => void;
+  onImage?: (id: number) => void;
 }
 
 function formatCapturedAt(value: unknown): string {
@@ -46,7 +57,13 @@ function formatCapturedAt(value: unknown): string {
   );
 }
 
-function ImageItem({ image }: { image: Row }) {
+function ImageItem({
+  image,
+  canDelete,
+  onDelete,
+  onDeleted,
+  onImage,
+}: ImageItemProps) {
   const api = useApi();
 
   const requestRef = useRef<AbortController | null>(null);
@@ -237,6 +254,26 @@ function ImageItem({ image }: { image: Row }) {
           </button>
         </div>
       )}
+
+      {onImage && (
+        <div className="flight-images__upload-actions">
+          <button
+            className="flight-images__open"
+            type="button"
+            onClick={() => onImage(image.id)}
+          >
+            Создать наблюдение
+          </button>
+        </div>
+      )}
+
+      {canDelete && (
+        <ImageDeleteButton
+          imageId={image.id}
+          onDelete={onDelete}
+          onDeleted={onDeleted}
+        />
+      )}
     </li>
   );
 }
@@ -246,17 +283,21 @@ export default function FlightImages({
   id,
   canOperator,
   onChanged,
+  onImage,
+  onDeleteImage,
   loading = false,
 }: FlightImagesProps) {
-  const [mode, setMode] = useState<"upload" | "path" | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(true);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [notice, setNotice] = useState("");
 
   const images = Array.isArray(data.images) ? (data.images as Row[]) : null;
 
-  const canRegister = canOperator && data.status === "completed";
+  const canRegister = !loading && canOperator && data.status === "completed";
 
   function handleSaved(message: string) {
-    setMode(null);
+    setUploadOpen(false);
+    setArchiveOpen(false);
     setNotice(message);
     onChanged();
   }
@@ -291,71 +332,75 @@ export default function FlightImages({
         </p>
       )}
 
-      {canRegister && mode === null && (
-        <div className="flight-images__upload-actions">
-          <button
-            className="flight-button"
-            type="button"
-            onClick={() => {
-              setNotice("");
-              setMode("upload");
+      {canRegister && (
+        <div className="flight-images__forms">
+          {uploadOpen ? (
+            <FlightImageUpload
+              flightId={id}
+              onCancel={() => setUploadOpen(false)}
+              onSaved={(image) =>
+                handleSaved(`Снимок №${image.id} успешно загружен.`)
+              }
+            />
+          ) : (
+            <div className="flight-images__upload-actions">
+              <button
+                className="flight-button"
+                type="button"
+                onClick={() => {
+                  setNotice("");
+                  setUploadOpen(true);
+                }}
+              >
+                Загрузить файл
+              </button>
+            </div>
+          )}
+
+          <details
+            className="flight-images__archive"
+            open={archiveOpen}
+            onToggle={(event) => {
+              setArchiveOpen(event.currentTarget.open);
             }}
           >
-            Загрузить файл
-          </button>
+            <summary className="flight-images__archive-summary">
+              Регистрация архивного снимка по пути
+            </summary>
 
-          <button
-            className="flight-images__metadata-button"
-            type="button"
-            onClick={() => {
-              setNotice("");
-              setMode("path");
-            }}
-          >
-            Регистрация по пути
-          </button>
-        </div>
-      )}
+            {archiveOpen && (
+              <div className="flight-images__registration">
+                <EntryForm
+                  title="Регистрация снимка по пути"
+                  path={`/flights/${id}/images`}
+                  fields={[
+                    {
+                      name: "file_path",
+                      label: "Путь файла снимка",
+                      required: true,
+                    },
+                    {
+                      name: "captured_at",
+                      label: "Время съёмки",
+                      type: "datetime-local",
+                      required: true,
+                    },
+                    {
+                      name: "archive_folder",
+                      label: "Папка архива",
+                    },
+                  ]}
+                  onCancel={() => setArchiveOpen(false)}
+                  onSaved={() => handleSaved("Снимок зарегистрирован по пути.")}
+                />
 
-      {canRegister && mode === "upload" && (
-        <FlightImageUpload
-          flightId={id}
-          onCancel={() => setMode(null)}
-          onSaved={(image) =>
-            handleSaved(`Снимок №${image.id} успешно загружен.`)
-          }
-        />
-      )}
-
-      {canRegister && mode === "path" && (
-        <div className="flight-images__registration">
-          <EntryForm
-            title="Регистрация снимка по пути"
-            path={`/flights/${id}/images`}
-            fields={[
-              {
-                name: "file_path",
-                label: "Путь файла снимка",
-                required: true,
-              },
-              {
-                name: "captured_at",
-                label: "Время съёмки",
-                type: "datetime-local",
-                required: true,
-              },
-              {
-                name: "archive_folder",
-                label: "Папка архива",
-              },
-            ]}
-            onCancel={() => setMode(null)}
-            onSaved={() => handleSaved("Снимок зарегистрирован по пути.")}
-          />
-
-          <p className="flight-images__note">
-            Регистрация сохраняет путь и сведения о снимке без передачи файла.
-          </p>
+                <p className="flight-images__note">
+                  Регистрация сохраняет путь и сведения о снимке без передачи
+                  файла.
+                </p>
+              </div>
+            )}
+          </details>
         </div>
       )}
 
@@ -375,7 +420,17 @@ export default function FlightImages({
         ) : (
           <ul className="flight-images__list">
             {images.map((image) => (
-              <ImageItem key={image.id} image={image} />
+              <ImageItem
+                key={image.id}
+                image={image}
+                canDelete={canOperator && !uploadOpen && !archiveOpen}
+                onDelete={onDeleteImage}
+                onImage={canOperator ? onImage : undefined}
+                onDeleted={() => {
+                  setNotice(`Снимок №${image.id} удалён.`);
+                  onChanged();
+                }}
+              />
             ))}
           </ul>
         ))}

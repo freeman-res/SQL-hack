@@ -28,19 +28,12 @@ const flightLabels: [string, string][] = [
 ];
 
 function formatFlightDate(value: unknown): string {
-  if (value == null || value === "") {
-    return "Нет данных";
-  }
-
-  if (typeof value !== "string") {
-    return display(value);
-  }
+  if (value == null || value === "") return "Нет данных";
+  if (typeof value !== "string") return display(value);
 
   const date = new Date(value);
 
-  if (Number.isNaN(date.getTime())) {
-    return display(value);
-  }
+  if (Number.isNaN(date.getTime())) return display(value);
 
   return new Intl.DateTimeFormat("ru-RU", {
     day: "2-digit",
@@ -58,11 +51,13 @@ export default function FlightDetail({
   revision,
   onChanged,
   onBack,
+  onImage,
   view = "combined",
   onOpenImages,
   onOpenDetails,
 }: FlightDetailProps) {
   const api = useApi();
+
   const { data, error, loading } = useResource<Row>(`/flights/${id}`, revision);
 
   const currentData = data && data.id === id ? data : null;
@@ -79,9 +74,7 @@ export default function FlightDetail({
     : `ID ${id}`;
 
   function renderValue(record: Row, key: string) {
-    if (key === "field_id") {
-      return fieldName(refs, record[key]);
-    }
+    if (key === "field_id") return fieldName(refs, record[key]);
 
     if (key === "started_at" || key === "ended_at") {
       return formatFlightDate(record[key]);
@@ -187,6 +180,7 @@ export default function FlightDetail({
             loading={loading || Boolean(error) || !currentData}
             onBack={onBack}
             onChanged={onChanged}
+            onImage={onImage}
           />
         )}
 
@@ -197,7 +191,7 @@ export default function FlightDetail({
               type="button"
               onClick={onOpenDetails}
             >
-              К деталям рейса
+              Назад
             </button>
           </div>
         )}

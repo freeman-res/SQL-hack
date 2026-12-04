@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { References, Row } from "../api/types";
 import { useResource } from "../api/useResource";
 import { display, fieldName } from "../utils/formatters";
+import "./RecordDetail.css";
 
 const detailLabels: Record<string, string> = {
   code: "Код",
@@ -40,6 +41,7 @@ interface RecordDetailProps {
   title?: string;
   backLabel?: string;
   refreshLabel?: string;
+  variant?: "default" | "card";
 }
 
 export default function RecordDetail({
@@ -54,8 +56,85 @@ export default function RecordDetail({
   title = "Карточка",
   backLabel = "К списку",
   refreshLabel = "Обновить карточку",
+  variant = "default",
 }: RecordDetailProps) {
   const { data, error, loading } = useResource<Row>(`/${kind}/${id}`, revision);
+
+  const cardView = variant === "card";
+
+  const details = data && showDetails && (
+    <dl className={cardView ? "record-detail__grid" : "ops-details"}>
+      {Object.entries(detailLabels)
+        .filter(([key]) => key in data)
+        .map(([key, label]) => (
+          <div key={key}>
+            <dt>{label}</dt>
+
+            <dd>
+              {key === "field_id"
+                ? fieldName(refs, data[key])
+                : display(data[key])}
+            </dd>
+          </div>
+        ))}
+    </dl>
+  );
+
+  if (cardView) {
+    return (
+      <section className="record-detail" aria-busy={loading}>
+        <div className="record-detail__header">
+          <h2 className="record-detail__title">
+            {title} {display(data?.code ?? `№${id}`)}
+          </h2>
+
+          <button
+            className="record-detail__button"
+            type="button"
+            onClick={onChanged}
+          >
+            {refreshLabel}
+          </button>
+        </div>
+
+        {loading && (
+          <p className="record-detail__message" role="status">
+            Загрузка карточки…
+          </p>
+        )}
+
+        {error && (
+          <p className="record-detail__error" role="alert">
+            {error}
+          </p>
+        )}
+
+        {!loading && !error && !data && (
+          <p className="record-detail__message">
+            Источник не вернул сведения о записи.
+          </p>
+        )}
+
+        {!loading && !error && data && (
+          <>
+            {details}
+
+            <div className="record-detail__content">{children(data)}</div>
+          </>
+        )}
+
+        <div className="record-detail__footer">
+          <button
+            className="record-detail__button"
+            type="button"
+            onClick={onBack}
+          >
+            {backLabel}
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="ops-panel">
@@ -70,7 +149,6 @@ export default function RecordDetail({
       </div>
 
       {loading && <p role="status">Загрузка карточки…</p>}
-
       {error && <p role="alert">{error}</p>}
 
       {data && (
@@ -79,24 +157,7 @@ export default function RecordDetail({
             {title} {display(data.code ?? `№${id}`)}
           </h2>
 
-          {showDetails && (
-            <dl className="ops-details">
-              {Object.entries(detailLabels)
-                .filter(([key]) => key in data)
-                .map(([key, label]) => (
-                  <div key={key}>
-                    <dt>{label}</dt>
-
-                    <dd>
-                      {key === "field_id"
-                        ? fieldName(refs, data[key])
-                        : display(data[key])}
-                    </dd>
-                  </div>
-                ))}
-            </dl>
-          )}
-
+          {details}
           {children(data)}
         </>
       )}

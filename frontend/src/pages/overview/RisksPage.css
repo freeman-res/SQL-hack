@@ -188,3 +188,31 @@
     justify-content: flex-start;
   }
 }
+
+.risks-results {
+  align-items: center;
+}
+
+.risks-refresh {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.risks-refresh:hover {
+  border-color: #bccbb1;
+  background: #edf3e6;
+}
+
+.risks-refresh:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}

@@ -6,11 +6,14 @@ import DashboardPage from "./pages/overview/DashboardPage";
 import RisksPage from "./pages/overview/RisksPage";
 import RecommendationsPage from "./pages/overview/RecommendationsPage";
 import FieldsPage from "./pages/fields/FieldsPage";
+import type { FieldsListState } from "./pages/fields/FieldsPage";
 import FieldDetailsPage from "./pages/fields/FieldDetailsPage";
 import FieldNdviPage from "./pages/fields/FieldNdviPage";
 import FieldTimelinePage from "./pages/fields/FieldTimelinePage";
 import OperationsPage from "./pages/operations/OperationsPage";
 import TasksPage from "./pages/tasks/TasksPage";
+import ObservationsWorkspace from "./pages/observations/ObservationsWorkspace";
+import type { ObservationWorkspaceState } from "./pages/observations/ObservationsWorkspace";
 import { ApiContext } from "./api/ApiContext";
 import type { ProtectedApi } from "./api/ApiContext";
 import { apiBlobRequest, apiRequest, apiUpload } from "./api/client";
@@ -29,6 +32,18 @@ const roleLabels: Record<string, string> = {
   engineer: "Инженер",
 };
 
+const initialFieldsState: FieldsListState = {
+  offset: 0,
+  fieldId: null,
+};
+
+const initialObservationState: ObservationWorkspaceState = {
+  selectedId: null,
+  source: "Фрагменты",
+  fragments: { offset: 0, field: "", status: "" },
+  problems: { offset: 0, field: "", status: "" },
+};
+
 export default function App() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [activeSection, setActiveSection] = useState<Section>("Обзор");
@@ -40,6 +55,12 @@ export default function App() {
   const [selectedFieldId, setSelectedFieldId] = useState<number | null>(null);
   const [selectedFlightId, setSelectedFlightId] = useState<number | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null);
+
+  const [fieldsListState, setFieldsListState] =
+    useState<FieldsListState>(initialFieldsState);
+
+  const [observationState, setObservationState] =
+    useState<ObservationWorkspaceState>(initialObservationState);
 
   const [flightListState, setFlightListState] = useState<RecordListState>({
     offset: 0,
@@ -59,6 +80,14 @@ export default function App() {
     offset: 0,
   });
 
+  const [analyticsRiskFilters, setAnalyticsRiskFilters] = useState<RiskFilters>(
+    {
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      offset: 0,
+    },
+  );
+
   const [recommendationFilters, setRecommendationFilters] =
     useState<RecommendationFilters>({
       asOf: DEFAULT_AS_OF,
@@ -68,9 +97,7 @@ export default function App() {
     });
 
   const httpApi = useMemo<ProtectedApi | null>(() => {
-    if (!session) {
-      return null;
-    }
+    if (!session) return null;
 
     const token = session.accessToken;
 
@@ -127,9 +154,7 @@ export default function App() {
   }, [session]);
 
   useEffect(() => {
-    if (!session) {
-      return;
-    }
+    if (!session) return;
 
     const currentSession = session;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -148,9 +173,7 @@ export default function App() {
     checkExpiration();
 
     return () => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [session]);
 
@@ -162,19 +185,19 @@ export default function App() {
     setSelectedFlightId(null);
     setSelectedTaskId(null);
 
-    setFlightListState({
-      offset: 0,
-      field: "",
-      status: "",
-    });
+    setFieldsListState(initialFieldsState);
+    setObservationState(initialObservationState);
 
-    setTaskListState({
-      offset: 0,
-      field: "",
-      status: "",
-    });
+    setFlightListState({ offset: 0, field: "", status: "" });
+    setTaskListState({ offset: 0, field: "", status: "" });
 
     setRiskFilters({
+      asOf: DEFAULT_AS_OF,
+      fieldId: null,
+      offset: 0,
+    });
+
+    setAnalyticsRiskFilters({
       asOf: DEFAULT_AS_OF,
       fieldId: null,
       offset: 0,
@@ -199,10 +222,7 @@ export default function App() {
   }
 
   function handleSectionChange(section: Section) {
-    if (section === activeSection) {
-      return;
-    }
-
+    if (section === activeSection) return;
     setActiveSection(section);
     setActiveSubsection(subsections[section][0]);
   }
@@ -214,6 +234,10 @@ export default function App() {
 
   function handleBackToFields() {
     setActiveSubsection("Список полей");
+  }
+
+  function handleBackToFieldCard() {
+    setActiveSubsection("Карточка");
   }
 
   function renderFieldPage(fieldId: number) {
@@ -229,10 +253,22 @@ export default function App() {
         );
 
       case "NDVI":
-        return <FieldNdviPage key={fieldId} fieldId={fieldId} />;
+        return (
+          <FieldNdviPage
+            key={fieldId}
+            fieldId={fieldId}
+            onBack={handleBackToFieldCard}
+          />
+        );
 
       case "События":
-        return <FieldTimelinePage key={fieldId} fieldId={fieldId} />;
+        return (
+          <FieldTimelinePage
+            key={fieldId}
+            fieldId={fieldId}
+            onBack={handleBackToFieldCard}
+          />
+        );
 
       default:
         return null;
@@ -266,14 +302,19 @@ export default function App() {
 
     if (activeSection === "Поля") {
       if (activeSubsection === "Список полей") {
-        return <FieldsPage onSelectField={handleSelectField} />;
+        return (
+          <FieldsPage
+            onSelectField={handleSelectField}
+            listState={fieldsListState}
+            onListStateChange={setFieldsListState}
+          />
+        );
       }
 
       if (selectedFieldId === null) {
         return (
           <section className="selection-state">
             <h2>Выберите поле</h2>
-
             <p>Откройте список полей и нажмите на название нужного поля.</p>
 
             <button
@@ -306,6 +347,17 @@ export default function App() {
       );
     }
 
+    if (activeSection === "Наблюдения") {
+      return (
+        <ObservationsWorkspace
+          subsection={activeSubsection}
+          state={observationState}
+          onStateChange={setObservationState}
+          onSubsectionChange={setActiveSubsection}
+        />
+      );
+    }
+
     if (activeSection === "Мероприятия") {
       return (
         <TasksPage
@@ -315,6 +367,16 @@ export default function App() {
           listState={taskListState}
           onListStateChange={setTaskListState}
           onSubsectionChange={setActiveSubsection}
+        />
+      );
+    }
+
+    if (activeSection === "Аналитика" && activeSubsection === "Риски") {
+      return (
+        <RisksPage
+          serverFiltering
+          filters={analyticsRiskFilters}
+          onFiltersChange={setAnalyticsRiskFilters}
         />
       );
     }

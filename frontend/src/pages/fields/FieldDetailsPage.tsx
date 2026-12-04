@@ -53,7 +53,6 @@ export default function FieldDetailsPage({
             <div className="field-details__header">
               <div>
                 <p className="field-details__code">{field.code}</p>
-
                 <h2 className="field-details__title">{field.name}</h2>
               </div>
 
@@ -79,7 +78,7 @@ export default function FieldDetailsPage({
               </button>
 
               <button
-                className="fields-button fields-button--secondary"
+                className="fields-button"
                 type="button"
                 onClick={onOpenEvents}
               >

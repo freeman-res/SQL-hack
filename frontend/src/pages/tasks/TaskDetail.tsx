@@ -11,8 +11,6 @@ interface TaskDetailProps {
   revision: number;
   onChanged: () => void;
   onBack: () => void;
-
-  // Совместимость с существующим вызовом в OperationsPage.
   onObservation?: (id: number) => void;
 }
 
@@ -39,8 +37,9 @@ export default function TaskDetail({
       revision={revision}
       onChanged={onChanged}
       onBack={onBack}
+      variant="card"
       title="Карточка"
-      backLabel="К списку поручений"
+      backLabel="Назад"
       refreshLabel="Обновить карточку"
     >
       {(data) => (
