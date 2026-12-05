@@ -1,6 +1,3 @@
-/**
- * Один фактор оценки риска.
- */
 export interface RiskFactor {
   code: string;
   value: number | null;
@@ -8,9 +5,6 @@ export interface RiskFactor {
   reason: string;
 }
 
-/**
- * Оценка риска для одного поля.
- */
 export interface FieldRisk {
   field_id: number;
   score: number | null;
@@ -21,9 +15,6 @@ export interface FieldRisk {
   factors: RiskFactor[];
 }
 
-/**
- * Ответ GET /api/v1/dashboard.
- */
 export interface DashboardResponse {
   as_of: string;
   fields: number;
@@ -35,9 +26,6 @@ export interface DashboardResponse {
   risks: FieldRisk[];
 }
 
-/**
- * Одна рекомендация.
- */
 export interface Recommendation {
   field_id: number;
   rule: string;
@@ -47,9 +35,6 @@ export interface Recommendation {
   requires_confirmation: boolean;
 }
 
-/**
- * Ответ GET /api/v1/recommendations.
- */
 export interface RecommendationsResponse {
   items: Recommendation[];
   total: number;
@@ -57,9 +42,6 @@ export interface RecommendationsResponse {
   offset: number;
 }
 
-/**
- * Общая структура списка с пагинацией.
- */
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;
@@ -67,13 +49,16 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
-export type Row = { id: number; [key: string]: unknown };
-export type References = Record<'fields' | 'drones' | 'pilots' | 'agronomists' | 'issue_types', Row[]>;
+export type Row = {
+  id: number;
+  [key: string]: unknown;
+};
 
-/**
- * Данные поля.
- * Nullable-значения отображаем как отсутствие данных.
- */
+export type References = Record<
+  "fields" | "drones" | "pilots" | "agronomists" | "issue_types",
+  Row[]
+>;
+
 export interface Field {
   id: number;
   code: string;
@@ -85,9 +70,6 @@ export interface Field {
   area_ha: number | null;
 }
 
-/**
- * Поручение по полю.
- */
 export interface Task {
   id: number;
   code: string;
@@ -104,9 +86,6 @@ export interface Task {
   assignee_id: number | null;
 }
 
-/**
- * Одно измерение в истории NDVI.
- */
 export interface NdviHistoryEntry {
   flight_id: number;
   flight_code: string;
@@ -116,12 +95,65 @@ export interface NdviHistoryEntry {
   threshold: number | null;
 }
 
-/**
- * Одно событие поля.
- * ID относится к записи соответствующего типа.
- */
 export interface FieldTimelineEvent {
   type: string;
   at: string;
   id: number;
 }
+
+export interface ImageDeleteResult {
+  deleted: true;
+  image_id: number;
+  file_removed: boolean;
+}
+
+export interface ImageRecord extends Row {
+  file_path?: string | null;
+  original_name?: string | null;
+  size_bytes?: number | null;
+  content_type?: string | null;
+  sha256?: string | null;
+  uploaded_at?: string | null;
+  captured_at?: string | null;
+  download_url?: string | null;
+  archive_folder?: string | null;
+  observation_count?: number | null;
+}
+
+export interface FlightEvidence {
+  mean_ndvi: number | null;
+  valid_observations: number;
+  issue_share: number | null;
+  quality_counts: {
+    usable: number;
+    cloudy: number;
+    retake: number;
+  };
+}
+
+export interface ComparisonItem {
+  inspection_id: number;
+  field_id: number;
+  flight_id: number | null;
+  match_type: "explicit" | "candidate" | "unmatched";
+  days_apart: number | null;
+  moisture_pct: number | null;
+  assessment: string | null;
+  flight_evidence: FlightEvidence | null;
+}
+
+export type ComparisonResponse = PaginatedResponse<ComparisonItem>;
+
+export interface BeforeAfterItem {
+  task_id: number;
+  field_id: number;
+  closed_on: string;
+  before_flight_id: number | null;
+  after_flight_id: number | null;
+  before_days: number | null;
+  after_days: number | null;
+  before_evidence: FlightEvidence | null;
+  after_evidence: FlightEvidence | null;
+}
+
+export type BeforeAfterResponse = PaginatedResponse<BeforeAfterItem>;

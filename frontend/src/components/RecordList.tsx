@@ -36,7 +36,7 @@ interface RecordListProps {
   topFilters?: ReactNode;
   refreshPlacement?: "filters" | "table";
 
-  additionalFiltersPosition?: "before" | "after";
+  additionalFiltersPosition?: "before" | "after" | "inline";
   onResetFilters?: () => void;
 }
 
@@ -273,6 +273,7 @@ export default function RecordList({
             </select>
           </label>
         )}
+        {additionalFiltersPosition === "inline" && additionalFilters}
 
         {fieldsView ? (
           (showReset || !refreshNearTable) && (

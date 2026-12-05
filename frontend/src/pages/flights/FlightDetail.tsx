@@ -1,6 +1,6 @@
 import { useApi } from "../../api/useApi";
 import { useResource } from "../../api/useResource";
-import type { References, Row } from "../../api/types";
+import type { ImageDeleteResult, References, Row } from "../../api/types";
 import { display, fieldName } from "../../utils/formatters";
 import FlightImages from "./FlightImages";
 import "./FlightDetail.css";
@@ -83,6 +83,41 @@ export default function FlightDetail({
     return display(record[key]);
   }
 
+  async function deleteImage(
+    imageId: number,
+    signal?: AbortSignal,
+  ): Promise<ImageDeleteResult> {
+    if (!canOperator) {
+      throw new Error("Недостаточно прав для удаления снимка.");
+    }
+
+    if (!api.delete) {
+      throw new Error("Удаление недоступно. Войдите в систему повторно.");
+    }
+
+    if (!Number.isSafeInteger(imageId) || imageId <= 0) {
+      throw new Error("Некорректный идентификатор снимка.");
+    }
+
+    const result = await api.delete<ImageDeleteResult>(
+      `/images/${imageId}`,
+      signal,
+    );
+
+    if (
+      !result ||
+      result.deleted !== true ||
+      result.image_id !== imageId ||
+      typeof result.file_removed !== "boolean"
+    ) {
+      throw new Error(
+        "Сервер не подтвердил удаление ожидаемым ответом. Обновите список снимков перед повторной попыткой.",
+      );
+    }
+
+    return result;
+  }
+
   return (
     <div className="flight-workspace">
       <div className="flight-selection">
@@ -100,9 +135,7 @@ export default function FlightDetail({
       <section className="flight-record" aria-busy={loading}>
         <div className="flight-record__header">
           <div>
-            <p className="flight-record__eyebrow">
-              {imagesOnly ? "Материалы рейса" : "Рейс"}
-            </p>
+            {!imagesOnly && <p className="flight-record__eyebrow">Рейс</p>}
 
             <h2 className="flight-record__title">{code}</h2>
           </div>
@@ -181,6 +214,7 @@ export default function FlightDetail({
             onBack={onBack}
             onChanged={onChanged}
             onImage={onImage}
+            onDeleteImage={canOperator && api.delete ? deleteImage : undefined}
           />
         )}
 

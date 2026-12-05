@@ -1,9 +1,11 @@
 import type { ProtectedApi } from "./ApiContext";
+import { appendFieldScope } from "./fields";
+import type { FieldScope } from "./fields";
 import type { DashboardResponse, RecommendationsResponse } from "./types";
 
 export const DEFAULT_AS_OF = "2026-08-31";
 
-export interface RiskFilters {
+export interface RiskFilters extends FieldScope {
   asOf: string;
   fieldId: number | null;
   offset: number;
@@ -14,7 +16,9 @@ export type RecommendationRule =
   | "stale_flight"
   | "retake"
   | "overdue"
-  | "issue_without_task";
+  | "issue_without_task"
+  | "water_stress"
+  | "leaf_damage";
 
 export interface RecommendationFilters {
   asOf: string;
@@ -31,10 +35,15 @@ interface RecommendationQueryOptions {
 const RISK_PAGE_SIZE = 20;
 const RECOMMENDATION_PAGE_SIZE = 20;
 
-export function getDashboardPath(asOf: string = DEFAULT_AS_OF): string {
+export function getDashboardPath(
+  asOf: string = DEFAULT_AS_OF,
+  scope: FieldScope = {},
+): string {
   const params = new URLSearchParams({
     as_of: asOf,
   });
+
+  appendFieldScope(params, scope);
 
   return `/dashboard?${params.toString()}`;
 }
@@ -43,8 +52,12 @@ export function getDashboard(
   api: ProtectedApi,
   asOf: string = DEFAULT_AS_OF,
   signal?: AbortSignal,
+  scope: FieldScope = {},
 ): Promise<DashboardResponse | null> {
-  return api.get<DashboardResponse | null>(getDashboardPath(asOf), signal);
+  return api.get<DashboardResponse | null>(
+    getDashboardPath(asOf, scope),
+    signal,
+  );
 }
 
 export function getRisksPath(filters: RiskFilters): string {
@@ -67,6 +80,8 @@ export function getRisksPath(filters: RiskFilters): string {
 
     params.set("field_id", String(filters.fieldId));
   }
+
+  appendFieldScope(params, filters);
 
   return `/analytics/risks?${params.toString()}`;
 }

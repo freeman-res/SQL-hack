@@ -9,7 +9,7 @@ interface AuthorizationOptions {
 }
 
 interface ApiRequestOptions extends AuthorizationOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
 }
 
@@ -131,7 +131,7 @@ async function throwResponseError(
 async function requestResponse(
   path: string,
   options: AuthorizationOptions,
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "DELETE",
   body: BodyInit | undefined,
   accept: string,
   contentType?: string,

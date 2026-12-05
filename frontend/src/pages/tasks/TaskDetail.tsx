@@ -4,6 +4,7 @@ import { useApi } from "../../api/useApi";
 import type { References } from "../../api/types";
 import TaskDetailActions from "./TaskDetailActions";
 import TaskHistory from "./TaskHistory";
+import TaskVerification from "./TaskVerification";
 
 interface TaskDetailProps {
   id: number;
@@ -54,6 +55,8 @@ export default function TaskDetail({
           />
 
           <TaskHistory id={id} revision={revision} />
+
+          {data.status === "closed" && <TaskVerification task={data} />}
         </>
       )}
     </RecordDetail>

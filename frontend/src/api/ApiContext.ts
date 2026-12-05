@@ -5,6 +5,8 @@ export interface ProtectedApi {
 
   write?<T>(path: string, method: "POST" | "PATCH", body: unknown): Promise<T>;
 
+  delete?<T>(path: string, signal?: AbortSignal): Promise<T>;
+
   upload?<T>(path: string, body: FormData, signal?: AbortSignal): Promise<T>;
 
   getBlob?(path: string, signal?: AbortSignal): Promise<Blob>;

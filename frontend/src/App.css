@@ -340,3 +340,101 @@
     padding: 18px;
   }
 }
+
+/* Логин и выход располагаются вместе справа */
+.session-bar {
+  justify-content: flex-end;
+}
+
+.session-bar > span {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.session-bar > button {
+  flex-shrink: 0;
+}
+
+/* Компактная панель пользователя справа */
+.session-bar {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.app-layout__topbar .session-bar {
+  margin-left: auto;
+}
+
+.session-bar > span {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.session-bar > button {
+  flex-shrink: 0;
+}
+/* Рабочая область и пользователь находятся в одной строке */
+.header__top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+
+.header__top-row .header__context {
+  margin: 0;
+}
+
+.header__account {
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
+}
+
+.header__account .session-bar {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 0 auto;
+  padding: 8px 12px;
+  justify-content: flex-end;
+}
+
+.header__account .session-bar button {
+  flex-shrink: 0;
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.header__account .session-bar button:hover {
+  border-color: #bccbb1;
+  background: #f8faf5;
+}
+
+.header__account .session-bar button:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .header__top-row {
+    gap: 12px;
+  }
+
+  .header__account .session-bar {
+    padding: 8px;
+  }
+}

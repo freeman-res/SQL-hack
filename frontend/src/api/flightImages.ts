@@ -1,13 +1,13 @@
 import type { ProtectedApi } from "./ApiContext";
 import { ApiError } from "./client";
-import type { Row } from "./types";
+import type { ImageRecord, Row } from "./types";
 
 export const MAX_IMAGE_BYTES = 26_214_400;
 
 export const IMAGE_ACCEPT =
   ".jpg,.jpeg,.png,.tif,.tiff,image/jpeg,image/png,image/tiff";
 
-export interface UploadedImage extends Row {
+export interface UploadedImage extends ImageRecord {
   download_url: string;
   size_bytes: number;
   content_type: string;
@@ -15,6 +15,13 @@ export interface UploadedImage extends Row {
 }
 
 export function imageFileName(image: Row): string {
+  if (
+    typeof image.original_name === "string" &&
+    image.original_name.trim() !== ""
+  ) {
+    return image.original_name;
+  }
+
   if (typeof image.file_path === "string" && image.file_path) {
     return image.file_path.split(/[\\/]/).pop() || `Снимок ${image.id}`;
   }

@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ChangeEvent, DragEvent, FormEvent } from "react";
 import { useApi } from "../../api/useApi";
 import {
-  capturedAtToUtc,
   formatImageSize,
   getImageFormat,
   IMAGE_ACCEPT,
@@ -12,6 +11,7 @@ import {
   validateImageSelection,
 } from "../../api/flightImages";
 import type { UploadedImage } from "../../api/flightImages";
+import { dateTimeInputToUtc } from "../../utils/dateInputs";
 
 interface FlightImageUploadProps {
   flightId: number;
@@ -43,13 +43,10 @@ export default function FlightImageUpload({
   const [fileError, setFileError] = useState("");
   const [dragging, setDragging] = useState(false);
 
-  const [captureDate, setCaptureDate] = useState("");
-  const [captureTime, setCaptureTime] = useState("");
+  const [capturedAt, setCapturedAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   useEffect(() => {
     function preventFileNavigation(event: globalThis.DragEvent) {
@@ -141,7 +138,6 @@ export default function FlightImageUpload({
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
 
-    // Закрытие системного окна без выбора не сбрасывает текущий файл.
     if (files.length === 0) {
       return;
     }
@@ -239,7 +235,7 @@ export default function FlightImageUpload({
       return;
     }
 
-    if (!captureDate || !captureTime) {
+    if (!capturedAt.trim()) {
       setError("Укажите дату и время съёмки.");
       return;
     }
@@ -247,7 +243,7 @@ export default function FlightImageUpload({
     let capturedAtUtc: string;
 
     try {
-      capturedAtUtc = capturedAtToUtc(`${captureDate}T${captureTime}`);
+      capturedAtUtc = dateTimeInputToUtc(capturedAt);
     } catch (validationError: unknown) {
       setError(imageErrorMessage(validationError));
       return;
@@ -261,7 +257,6 @@ export default function FlightImageUpload({
     setStatus("Проверяем файл…");
 
     try {
-      // Перед отправкой повторно используем существующие проверки.
       const selectionError = validateImageSelection(file);
 
       if (selectionError) {
@@ -446,50 +441,25 @@ export default function FlightImageUpload({
             {fileError && <p className="flight-images__error">{fileError}</p>}
           </div>
 
-          <div className="flight-images__capture-fields">
-            <label
-              className="flight-images__capture-field"
-              htmlFor={`${generatedId}-date`}
-            >
-              Дата съёмки
-              <input
-                id={`${generatedId}-date`}
-                type="date"
-                required
-                value={captureDate}
-                aria-describedby={`${generatedId}-timezone`}
-                onChange={(event) => {
-                  setCaptureDate(event.target.value);
-                  setError("");
-                }}
-              />
-            </label>
-
-            <label
-              className="flight-images__capture-field"
-              htmlFor={`${generatedId}-time`}
-            >
-              Время съёмки
-              <input
-                id={`${generatedId}-time`}
-                type="time"
-                step="1"
-                required
-                value={captureTime}
-                aria-describedby={`${generatedId}-timezone`}
-                onChange={(event) => {
-                  setCaptureTime(event.target.value);
-                  setError("");
-                }}
-              />
-            </label>
-          </div>
-
-          <p className="flight-images__note" id={`${generatedId}-timezone`}>
-            Местное время браузера
-            {timeZone ? ` (${timeZone})` : ""}; перед отправкой переводится в
-            UTC.
-          </p>
+          <label
+            className="flight-images__capture-field"
+            htmlFor={`${generatedId}-captured`}
+          >
+            Дата и время съёмки
+            <input
+              id={`${generatedId}-captured`}
+              type="text"
+              placeholder="ДД.ММ.ГГГГ ЧЧ:ММ"
+              maxLength={19}
+              required
+              value={capturedAt}
+              title="Например: 05.12.2026 15:28"
+              onChange={(event) => {
+                setCapturedAt(event.target.value);
+                setError("");
+              }}
+            />
+          </label>
         </fieldset>
 
         {error && (

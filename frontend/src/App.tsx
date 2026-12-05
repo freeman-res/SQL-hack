@@ -14,6 +14,8 @@ import OperationsPage from "./pages/operations/OperationsPage";
 import TasksPage from "./pages/tasks/TasksPage";
 import ObservationsWorkspace from "./pages/observations/ObservationsWorkspace";
 import type { ObservationWorkspaceState } from "./pages/observations/ObservationsWorkspace";
+import BeforeAfterPage from "./pages/analytics/BeforeAfterPage";
+import type { BeforeAfterState } from "./pages/analytics/BeforeAfterPage";
 import { ApiContext } from "./api/ApiContext";
 import type { ProtectedApi } from "./api/ApiContext";
 import { apiBlobRequest, apiRequest, apiUpload } from "./api/client";
@@ -24,6 +26,11 @@ import type { Section } from "./sections";
 import { subsections } from "./subsections";
 import type { Subsection } from "./subsections";
 import "./App.css";
+import DemoFeatureHost, {
+  FeatureDemoEntry,
+} from "./components/DemoFeatureHost";
+import FieldMapPage from "./pages/fields/FieldMapPage";
+import ImageComparisonPage from "./pages/analytics/ImageComparisonPage";
 
 const roleLabels: Record<string, string> = {
   operator: "Оператор",
@@ -42,6 +49,16 @@ const initialObservationState: ObservationWorkspaceState = {
   source: "Фрагменты",
   fragments: { offset: 0, field: "", status: "" },
   problems: { offset: 0, field: "", status: "" },
+};
+
+const initialBeforeAfterState: BeforeAfterState = {
+  asOf: DEFAULT_AS_OF,
+  list: {
+    offset: 0,
+    field: "",
+    status: "",
+  },
+  selected: null,
 };
 
 export default function App() {
@@ -96,6 +113,10 @@ export default function App() {
       offset: 0,
     });
 
+  const [beforeAfterState, setBeforeAfterState] = useState<BeforeAfterState>(
+    initialBeforeAfterState,
+  );
+
   const httpApi = useMemo<ProtectedApi | null>(() => {
     if (!session) return null;
 
@@ -119,6 +140,15 @@ export default function App() {
           token,
           method,
           body,
+          onUnauthorized,
+        });
+      },
+
+      delete<T>(path: string, signal?: AbortSignal): Promise<T> {
+        return apiRequest<T>(path, {
+          token,
+          method: "DELETE",
+          signal,
           onUnauthorized,
         });
       },
@@ -209,6 +239,8 @@ export default function App() {
       rule: "",
       offset: 0,
     });
+
+    setBeforeAfterState(initialBeforeAfterState);
   }
 
   function handleAuthenticated(nextSession: AuthSession) {
@@ -223,6 +255,7 @@ export default function App() {
 
   function handleSectionChange(section: Section) {
     if (section === activeSection) return;
+
     setActiveSection(section);
     setActiveSubsection(subsections[section][0]);
   }
@@ -240,42 +273,72 @@ export default function App() {
     setActiveSubsection("Карточка");
   }
 
-  function renderFieldPage(fieldId: number) {
-    switch (activeSubsection) {
-      case "Карточка":
-        return (
-          <FieldDetailsPage
-            key={fieldId}
-            fieldId={fieldId}
-            onOpenNdvi={() => setActiveSubsection("NDVI")}
-            onOpenEvents={() => setActiveSubsection("События")}
-          />
-        );
-
-      case "NDVI":
-        return (
-          <FieldNdviPage
-            key={fieldId}
-            fieldId={fieldId}
-            onBack={handleBackToFieldCard}
-          />
-        );
-
-      case "События":
-        return (
-          <FieldTimelinePage
-            key={fieldId}
-            fieldId={fieldId}
-            onBack={handleBackToFieldCard}
-          />
-        );
-
-      default:
-        return null;
-    }
+  function openFieldFromAnalytics(fieldId: number) {
+    setSelectedFieldId(fieldId);
+    setActiveSection("Поля");
+    setActiveSubsection("Карточка");
   }
 
+  function openFlightFromAnalytics(flightId: number) {
+    setSelectedFlightId(flightId);
+    setActiveSection("Полёты");
+    setActiveSubsection("Детали рейса");
+  }
+
+  function openTaskFromAnalytics(taskId: number) {
+    setSelectedTaskId(taskId);
+    setActiveSection("Мероприятия");
+    setActiveSubsection("История");
+  }
+
+  function renderFieldPage(fieldId: number) {
+  switch (activeSubsection) {
+    case "Карточка":
+      return (
+        <FieldDetailsPage
+          key={fieldId}
+          fieldId={fieldId}
+          onOpenNdvi={() => setActiveSubsection("NDVI")}
+          onOpenEvents={() => setActiveSubsection("События")}
+        />
+      );
+
+    case "NDVI":
+      return (
+        <FieldNdviPage
+          key={fieldId}
+          fieldId={fieldId}
+          onBack={handleBackToFieldCard}
+        />
+      );
+
+    case "События":
+      return (
+        <FieldTimelinePage
+          key={fieldId}
+          fieldId={fieldId}
+          onBack={handleBackToFieldCard}
+        />
+      );
+
+    case "Карта":
+      return <FieldMapPage key={fieldId} fieldId={fieldId} />;
+
+    case "Изменения":
+      return <ImageComparisonPage key={fieldId} fieldId={fieldId} />;
+
+    default:
+      return null;
+  }
+}
+
   function renderPage() {
+    if (
+      activeSection === "Аналитика" &&
+      activeSubsection === "Изменения"
+    ) {
+      return <ImageComparisonPage />;
+    }
     if (activeSection === "Обзор") {
       switch (activeSubsection) {
         case "Сводка":
@@ -371,14 +434,28 @@ export default function App() {
       );
     }
 
-    if (activeSection === "Аналитика" && activeSubsection === "Риски") {
-      return (
-        <RisksPage
-          serverFiltering
-          filters={analyticsRiskFilters}
-          onFiltersChange={setAnalyticsRiskFilters}
-        />
-      );
+    if (activeSection === "Аналитика") {
+      if (activeSubsection === "Риски") {
+        return (
+          <RisksPage
+            serverFiltering
+            filters={analyticsRiskFilters}
+            onFiltersChange={setAnalyticsRiskFilters}
+          />
+        );
+      }
+
+      if (activeSubsection === "До/после") {
+        return (
+          <BeforeAfterPage
+            state={beforeAfterState}
+            onStateChange={setBeforeAfterState}
+            onOpenField={openFieldFromAnalytics}
+            onOpenFlight={openFlightFromAnalytics}
+            onOpenTask={openTaskFromAnalytics}
+          />
+        );
+      }
     }
 
     return (
@@ -416,8 +493,9 @@ export default function App() {
     </div>
   );
 
-  return (
-    <ApiContext.Provider value={httpApi}>
+return (
+  <ApiContext.Provider value={httpApi}>
+    <DemoFeatureHost>
       <Layout
         activeSection={activeSection}
         activeSubsection={activeSubsection}
@@ -426,8 +504,18 @@ export default function App() {
         topBar={topBar}
       >
         <h1 className="page-content__title">{activeSubsection}</h1>
+
+        {(
+          (
+            activeSection === "Наблюдения" &&
+            activeSubsection === "Проблемы"
+          ) ||
+          activeSection === "Мероприятия"
+        ) && <FeatureDemoEntry />}
+
         {renderPage()}
       </Layout>
-    </ApiContext.Provider>
-  );
+    </DemoFeatureHost>
+  </ApiContext.Provider>
+);
 }

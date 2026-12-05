@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { useResource } from "../../api/useResource";
+import { getFieldsPath } from "../../api/fields";
 import type { Field, PaginatedResponse } from "../../api/types";
 import FieldSearch from "../../components/FieldSearch";
+import FieldScopeFilters from "../../components/FieldScopeFilters";
 import "./FieldsPage.css";
 
 export interface FieldsListState {
   offset: number;
   fieldId: number | null;
+  farmId?: number | null;
+  cropId?: number | null;
 }
 
 interface FieldsPageProps {
@@ -25,18 +29,28 @@ export default function FieldsPage({
   const [localState, setLocalState] = useState<FieldsListState>({
     offset: 0,
     fieldId: null,
+    farmId: null,
+    cropId: null,
   });
 
   const [requestNumber, setRequestNumber] = useState(0);
+  const [searchResetNumber, setSearchResetNumber] = useState(0);
 
   const controlled = listState !== undefined && onListStateChange !== undefined;
-
   const currentState = controlled ? listState : localState;
+
   const selected = currentState.fieldId !== null;
+  const farmId = currentState.farmId ?? null;
+  const cropId = currentState.cropId ?? null;
 
   const path = selected
     ? `/fields/${encodeURIComponent(String(currentState.fieldId))}`
-    : `/fields?limit=${PAGE_SIZE}&offset=${currentState.offset}`;
+    : getFieldsPath({
+        limit: PAGE_SIZE,
+        offset: currentState.offset,
+        farmId,
+        cropId,
+      });
 
   const { data, error, loading } = useResource<
     Field | PaginatedResponse<Field> | null
@@ -53,8 +67,19 @@ export default function FieldsPage({
       : null;
 
   const errorMessage = error ?? responseError;
-  const items = selected ? (field ? [field] : []) : (page?.items ?? []);
-  const total = selected ? (field ? 1 : 0) : (page?.total ?? 0);
+
+  const matchesScope =
+    field !== null &&
+    (farmId === null || field.farm_id === farmId) &&
+    (cropId === null || field.crop_id === cropId);
+
+  const items = selected
+    ? field && matchesScope
+      ? [field]
+      : []
+    : (page?.items ?? []);
+
+  const total = selected ? items.length : (page?.total ?? 0);
 
   function changeList(nextState: FieldsListState) {
     if (controlled) {
@@ -68,6 +93,17 @@ export default function FieldsPage({
     setRequestNumber((current) => current + 1);
   }
 
+  function resetFilters() {
+    changeList({
+      offset: 0,
+      fieldId: null,
+      farmId: null,
+      cropId: null,
+    });
+
+    setSearchResetNumber((current) => current + 1);
+  }
+
   return (
     <div className="fields-page">
       {!loading && !errorMessage && (
@@ -76,10 +112,22 @@ export default function FieldsPage({
         </p>
       )}
 
+      <FieldScopeFilters
+        farmId={farmId}
+        cropId={cropId}
+        onChange={(value) =>
+          changeList({ ...currentState, ...value, offset: 0 })
+        }
+        onReset={resetFilters}
+      />
+
       <div className="fields-page__filters">
         <FieldSearch
+          key={searchResetNumber}
           value={currentState.fieldId}
-          onChange={(fieldId) => changeList({ fieldId, offset: 0 })}
+          onChange={(fieldId) =>
+            changeList({ ...currentState, fieldId, offset: 0 })
+          }
           label="Поиск"
           placeholder="Введите название, код или ID поля"
         />
@@ -115,12 +163,7 @@ export default function FieldsPage({
       {!loading && !errorMessage && items.length === 0 && (
         <section className="fields-state fields-state--empty">
           <h2>Полей для отображения нет</h2>
-
-          <p>
-            {selected
-              ? "Выбранное поле не найдено."
-              : "На этой странице записей нет."}
-          </p>
+          <p>По выбранным условиям поля не найдены.</p>
 
           {!selected && currentState.offset > 0 && (
             <button
@@ -192,7 +235,7 @@ export default function FieldsPage({
             disabled={page.offset === 0}
             onClick={() =>
               changeList({
-                fieldId: null,
+                ...currentState,
                 offset: Math.max(0, page.offset - page.limit),
               })
             }
@@ -210,7 +253,7 @@ export default function FieldsPage({
             disabled={page.offset + items.length >= page.total}
             onClick={() =>
               changeList({
-                fieldId: null,
+                ...currentState,
                 offset: page.offset + page.limit,
               })
             }
