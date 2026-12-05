@@ -79,21 +79,29 @@
 | `area_ha` | `numeric(12,4)` | да | — | `—` |
 | `mean_ndvi` | `numeric(6,4)` | нет | — | `—` |
 | `pixel_count` | `integer` | нет | — | `—` |
+| `source` | `text` | нет | — | `'ndvi-v1'::text` |
+| `created_at` | `timestamp with time zone` | нет | — | `clock_timestamp()` |
+| `created_by` | `bigint` | да | FK | `—` |
 
 Ограничения:
 
 - `analysis_zones_area_ha_check`: `CHECK ((area_ha > (0)::numeric))`.
 - `analysis_zones_mean_ndvi_check`: `CHECK (((mean_ndvi >= ('-1'::integer)::numeric) AND (mean_ndvi <= (1)::numeric)))`.
 - `analysis_zones_pixel_count_check`: `CHECK ((pixel_count > 0))`.
+- `analysis_zones_source_check`: `CHECK ((btrim(source) <> ''::text))`.
 - `analysis_zones_zone_code_check`: `CHECK ((btrim(zone_code) <> ''::text))`.
+- `zone_geojson_type`: `CHECK (((geometry IS NULL) OR COALESCE((((geometry ->> 'type'::text) = ANY (ARRAY['Polygon'::text, 'MultiPolygon'::text])) AND (jsonb_typeof((geometry -> 'coordinates'::text)) = 'array'::text)), false)))`.
 - `analysis_zones_analysis_id_field_id_fkey`: `FOREIGN KEY (analysis_id, field_id) REFERENCES agro.image_analysis(id, field_id)`.
 - `analysis_zones_analysis_id_fkey`: `FOREIGN KEY (analysis_id) REFERENCES agro.image_analysis(id) ON DELETE RESTRICT`.
+- `analysis_zones_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES agro.users(id) ON DELETE RESTRICT`.
 - `analysis_zones_field_id_fkey`: `FOREIGN KEY (field_id) REFERENCES agro.fields(id) ON DELETE RESTRICT`.
 - `analysis_zones_analysis_id_not_null`: `NOT NULL analysis_id`.
+- `analysis_zones_created_at_not_null`: `NOT NULL created_at`.
 - `analysis_zones_field_id_not_null`: `NOT NULL field_id`.
 - `analysis_zones_id_not_null`: `NOT NULL id`.
 - `analysis_zones_mean_ndvi_not_null`: `NOT NULL mean_ndvi`.
 - `analysis_zones_pixel_count_not_null`: `NOT NULL pixel_count`.
+- `analysis_zones_source_not_null`: `NOT NULL source`.
 - `analysis_zones_zone_code_not_null`: `NOT NULL zone_code`.
 - `analysis_zones_pkey`: `PRIMARY KEY (id)`.
 - `analysis_zones_analysis_id_zone_code_key`: `UNIQUE (analysis_id, zone_code)`.
@@ -101,7 +109,7 @@
 
 ## agro.audit_log
 
-Аудит поручений, проблем и обходов. Пароли в аудит не попадают.
+Аудит изменений заданий, проблем, осмотров, геоданных, анализов, зон, сравнений и подтверждений. Пароли в аудит не попадают.
 
 | Поле | Тип | NULL | Ключи | Default |
 |---|---|---|---|---|
@@ -190,10 +198,13 @@
 | `geometry` | `jsonb` | нет | — | `—` |
 | `source` | `text` | нет | — | `—` |
 | `updated_at` | `timestamp with time zone` | нет | — | `clock_timestamp()` |
+| `confirmed_by` | `bigint` | да | FK | `—` |
 
 Ограничения:
 
+- `boundary_geojson_type`: `CHECK (COALESCE((((geometry ->> 'type'::text) = ANY (ARRAY['Polygon'::text, 'MultiPolygon'::text])) AND (jsonb_typeof((geometry -> 'coordinates'::text)) = 'array'::text)), false))`.
 - `field_boundaries_source_check`: `CHECK ((btrim(source) <> ''::text))`.
+- `field_boundaries_confirmed_by_fkey`: `FOREIGN KEY (confirmed_by) REFERENCES agro.users(id) ON DELETE RESTRICT`.
 - `field_boundaries_field_id_fkey`: `FOREIGN KEY (field_id) REFERENCES agro.fields(id) ON DELETE RESTRICT`.
 - `field_boundaries_field_id_not_null`: `NOT NULL field_id`.
 - `field_boundaries_geometry_not_null`: `NOT NULL geometry`.
@@ -320,6 +331,7 @@
 | `created_at` | `timestamp with time zone` | нет | — | `clock_timestamp()` |
 | `started_at` | `timestamp with time zone` | да | — | `—` |
 | `finished_at` | `timestamp with time zone` | да | — | `—` |
+| `requested_by` | `bigint` | да | FK | `—` |
 
 Ограничения:
 
@@ -332,6 +344,7 @@
 - `image_analysis_threshold_check`: `CHECK (((threshold >= ('-1'::integer)::numeric) AND (threshold <= (1)::numeric)))`.
 - `image_analysis_field_id_fkey`: `FOREIGN KEY (field_id) REFERENCES agro.fields(id) ON DELETE RESTRICT`.
 - `image_analysis_image_id_fkey`: `FOREIGN KEY (image_id) REFERENCES agro.image_records(id) ON DELETE RESTRICT`.
+- `image_analysis_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES agro.users(id) ON DELETE RESTRICT`.
 - `image_analysis_algorithm_version_not_null`: `NOT NULL algorithm_version`.
 - `image_analysis_created_at_not_null`: `NOT NULL created_at`.
 - `image_analysis_field_id_not_null`: `NOT NULL field_id`.
@@ -364,6 +377,7 @@
 | `metrics` | `jsonb` | да | — | `—` |
 | `created_at` | `timestamp with time zone` | нет | — | `clock_timestamp()` |
 | `finished_at` | `timestamp with time zone` | да | — | `—` |
+| `requested_by` | `bigint` | да | FK | `—` |
 
 Ограничения:
 
@@ -373,6 +387,7 @@
 - `image_comparisons_after_analysis_id_fkey`: `FOREIGN KEY (after_analysis_id) REFERENCES agro.image_analysis(id) ON DELETE RESTRICT`.
 - `image_comparisons_before_analysis_id_fkey`: `FOREIGN KEY (before_analysis_id) REFERENCES agro.image_analysis(id) ON DELETE RESTRICT`.
 - `image_comparisons_field_id_fkey`: `FOREIGN KEY (field_id) REFERENCES agro.fields(id) ON DELETE RESTRICT`.
+- `image_comparisons_requested_by_fkey`: `FOREIGN KEY (requested_by) REFERENCES agro.users(id) ON DELETE RESTRICT`.
 - `image_comparisons_after_analysis_id_not_null`: `NOT NULL after_analysis_id`.
 - `image_comparisons_algorithm_version_not_null`: `NOT NULL algorithm_version`.
 - `image_comparisons_before_analysis_id_not_null`: `NOT NULL before_analysis_id`.
@@ -394,16 +409,21 @@
 | `field_id` | `bigint` | нет | FK, UQ | `—` |
 | `geometry` | `jsonb` | нет | — | `—` |
 | `source` | `text` | нет | — | `—` |
+| `updated_at` | `timestamp with time zone` | нет | — | `clock_timestamp()` |
+| `created_by` | `bigint` | да | FK | `—` |
 
 Ограничения:
 
+- `footprint_geojson_type`: `CHECK (COALESCE((((geometry ->> 'type'::text) = ANY (ARRAY['Polygon'::text, 'MultiPolygon'::text])) AND (jsonb_typeof((geometry -> 'coordinates'::text)) = 'array'::text)), false))`.
 - `image_footprints_source_check`: `CHECK ((btrim(source) <> ''::text))`.
+- `image_footprints_created_by_fkey`: `FOREIGN KEY (created_by) REFERENCES agro.users(id) ON DELETE RESTRICT`.
 - `image_footprints_field_id_fkey`: `FOREIGN KEY (field_id) REFERENCES agro.fields(id) ON DELETE RESTRICT`.
 - `image_footprints_image_id_fkey`: `FOREIGN KEY (image_id) REFERENCES agro.image_records(id) ON DELETE RESTRICT`.
 - `image_footprints_field_id_not_null`: `NOT NULL field_id`.
 - `image_footprints_geometry_not_null`: `NOT NULL geometry`.
 - `image_footprints_image_id_not_null`: `NOT NULL image_id`.
 - `image_footprints_source_not_null`: `NOT NULL source`.
+- `image_footprints_updated_at_not_null`: `NOT NULL updated_at`.
 - `image_footprints_pkey`: `PRIMARY KEY (image_id)`.
 - `image_footprints_image_id_field_id_key`: `UNIQUE (image_id, field_id)`.
 
@@ -524,6 +544,7 @@
 | `control_priority` | `text` | нет | — | `'none'::text` |
 | `analysis_id` | `bigint` | да | FK, FK | `—` |
 | `zone_id` | `bigint` | да | FK, UQ | `—` |
+| `confirmed_by` | `bigint` | да | FK | `—` |
 
 Ограничения:
 
@@ -535,6 +556,7 @@
 - `observations_quality_check`: `CHECK ((quality = ANY (ARRAY['usable'::text, 'cloudy'::text, 'retake'::text])))`.
 - `observation_analysis_fk`: `FOREIGN KEY (analysis_id) REFERENCES agro.image_analysis(id) ON DELETE RESTRICT`.
 - `observation_zone_fk`: `FOREIGN KEY (zone_id, analysis_id) REFERENCES agro.analysis_zones(id, analysis_id) ON DELETE RESTRICT`.
+- `observations_confirmed_by_fkey`: `FOREIGN KEY (confirmed_by) REFERENCES agro.users(id) ON DELETE RESTRICT`.
 - `observations_image_id_fkey`: `FOREIGN KEY (image_id) REFERENCES agro.image_records(id) ON DELETE RESTRICT`.
 - `observations_control_priority_not_null`: `NOT NULL control_priority`.
 - `observations_fragment_code_not_null`: `NOT NULL fragment_code`.

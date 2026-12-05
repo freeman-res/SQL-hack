@@ -1,5 +1,6 @@
 """Opt-in full workflow against an isolated, disposable PostgreSQL _test database."""
 import io
+import hashlib
 import os
 import secrets
 import sys
@@ -11,6 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from psycopg import sql
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.types.json import Jsonb
 
 PROJECT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(PROJECT/"backend"))
@@ -24,6 +26,39 @@ from etl.load import load
 from test_raster_analysis import make_raster
 
 
+@pytest.mark.skipif(not os.getenv("UPGRADE_ADMIN_URL"),reason="needs disposable PostgreSQL _test upgrade database")
+def test_upgrade_from_007_preserves_source_data():
+    admin=os.environ["UPGRADE_ADMIN_URL"]
+    if not conninfo_to_dict(admin)["dbname"].endswith("_test"):
+        raise RuntimeError("Refusing non-test database")
+    root=PROJECT/"db"/"database"
+    with psycopg.connect(admin) as c:
+        c.execute((root/"bootstrap.sql").read_text(encoding="utf-8"))
+        c.execute("SET LOCAL ROLE agro_owner")
+        c.execute("CREATE TABLE agro_meta.migrations (name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())")
+        for folder in ("schema","views","roles"):
+            for path in sorted((root/folder).glob("*.sql")):
+                if folder=="schema" and path.name>"007_image_upload_metadata.sql":
+                    continue
+                source=path.read_text(encoding="utf-8")
+                c.execute(source)
+                c.execute("INSERT INTO agro_meta.migrations(name,checksum) VALUES(%s,%s)",
+                          (f"{folder}/{path.name}",hashlib.sha256(source.encode()).hexdigest()))
+    raw=PROJECT/"db"/"data"/"raw"
+    load(admin,raw,PROJECT/"db"/"etl"/"mapping.source.json",PROJECT/"db"/"etl"/"expected.source.json")
+    with psycopg.connect(admin) as c:
+        before=[c.execute(f"SELECT count(*) FROM agro.{table}").fetchone()[0]
+                for table in ("flights","observations","action_tasks","ground_inspections")]
+    assert before==[252,1920,410,216]
+    migrate(admin)
+    migrate(admin)
+    with psycopg.connect(admin) as c:
+        assert [c.execute(f"SELECT count(*) FROM agro.{table}").fetchone()[0]
+                for table in ("flights","observations","action_tasks","ground_inspections")] == before
+        assert c.execute("SELECT count(*) FROM agro.observations WHERE confirmed_by IS NOT NULL").fetchone()[0]==0
+        assert c.execute("SELECT count(*) FROM agro_meta.migrations WHERE name LIKE 'schema/00%.sql'").fetchone()[0]==9
+
+
 @pytest.mark.skipif(not os.getenv("FEATURE_ADMIN_URL"),reason="needs disposable PostgreSQL _test database")
 def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
     admin=os.environ["FEATURE_ADMIN_URL"]
@@ -32,6 +67,10 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
     migrate(admin)
     raw=PROJECT/"db"/"data"/"raw"
     load(admin,raw,PROJECT/"db"/"etl"/"mapping.source.json",PROJECT/"db"/"etl"/"expected.source.json")
+    with psycopg.connect(admin) as c:
+        assert [c.execute(f"SELECT count(*) FROM agro.{table}").fetchone()[0]
+                for table in ("flights","observations","action_tasks","ground_inspections")] == [252,1920,410,216]
+    migrate(admin)  # checksums and repeated installation must preserve source data
     suffix=secrets.token_hex(4)
     service="feature_api_"+suffix
     password="feature-test-"+suffix
@@ -68,11 +107,15 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
         check(client.get(f"/api/v1/fields/{field_id}/map",headers=operator))
         boundary={"type":"Polygon","coordinates":[[[38,54],[40,54],[40,56],[38,56],[38,54]]]}
         assert client.put(f"/api/v1/fields/{field_id}/boundary",headers=operator,json={"geometry":boundary,"source":"survey"}).status_code==403
-        check(client.put(f"/api/v1/fields/{field_id}/boundary",headers=agronomist,
-                         json={"geometry":boundary,"source":"survey"}))
+        boundary_row=check(client.put(f"/api/v1/fields/{field_id}/boundary",headers=agronomist,
+                                 json={"geometry":boundary,"source":"survey"}))
+        assert boundary_row["confirmed_by"]==ag and boundary_row["updated_at"]
         bowtie={"type":"Polygon","coordinates":[[[38,54],[40,56],[40,54],[38,56],[38,54]]]}
         assert client.put(f"/api/v1/fields/{field_id}/boundary",headers=agronomist,
                           json={"geometry":bowtie,"source":"invalid"}).status_code==422
+        assert client.put(f"/api/v1/fields/{field_id}/boundary",headers=agronomist,
+                          json={"geometry":boundary|{"crs":{"type":"name","properties":{"name":"EPSG:3857"}}},
+                                "source":"wrong-crs"}).status_code==422
 
         def flight_and_analysis(day,nir,threshold):
             start=day-timedelta(minutes=2)
@@ -90,6 +133,8 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
             assert check(client.post(url,headers=operator,json=params))["id"]==initial["id"]
             rows=check(client.get(url,headers=operator))["items"]
             assert rows[0]["status"]=="completed" and rows[0]["zones"]
+            assert rows[0]["requested_by"]==op
+            assert rows[0]["zones"][0]["source"]=="ndvi-v1" and rows[0]["zones"][0]["created_by"]==op
             preview=client.get(rows[0]["preview_url"],headers=operator)
             assert preview.status_code==200 and preview.headers["content-type"]=="image/png"
             confirmed=check(client.post("/api/v1/observations/from-analysis",headers=operator,json={
@@ -171,6 +216,8 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
         for offset in range(0,field_map["total"],100):
             all_items.extend(check(client.get(f"/api/v1/fields/{field_id}/map?offset={offset}",headers=operator))["items"])
         assert any(item["kind"]=="observation" and item["geometry"] for item in all_items)
+        assert any(item["kind"]=="image" and item["geometry_source"]=="geotiff_transform"
+                   and item["geometry_author_id"]==op for item in all_items)
         with psycopg.connect(admin) as c:
             original=c.execute("SELECT sha256 FROM agro.image_records WHERE id=%s",(first["id"],)).fetchone()[0]
             stuck=c.execute("""INSERT INTO agro.image_analysis(image_id,field_id,sha256,algorithm_version,
@@ -179,4 +226,37 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
         recover_jobs()
         with psycopg.connect(admin) as c:
             assert c.execute("SELECT status FROM agro.image_analysis WHERE id=%s",(stuck,)).fetchone()[0]=="completed"
+            footprint=c.execute("SELECT source,created_by,updated_at FROM agro.image_footprints WHERE image_id=%s",(first["id"],)).fetchone()
+            assert footprint[0]=="geotiff_transform" and footprint[1]==op and footprint[2]
+            zone=c.execute("SELECT source,created_by,created_at FROM agro.analysis_zones WHERE id=%s",(obs1["zone_id"],)).fetchone()
+            assert zone[0]=="ndvi-v1" and zone[1]==op and zone[2]
+            assert c.execute("SELECT confirmed_by FROM agro.observations WHERE id=%s",(obs1["id"],)).fetchone()[0]==op
+            assert c.execute("SELECT requested_by FROM agro.image_comparisons WHERE id=%s",(comparison["id"],)).fetchone()[0]==ag
+            for table,identifier,actor in (("field_boundaries",field_id,ag),("image_analysis",new_analysis["id"],op),
+                                            ("analysis_zones",obs1["zone_id"],op),("image_footprints",first["id"],op),
+                                            ("image_comparisons",comparison["id"],ag),("task_verifications",proof["id"],ag)):
+                assert c.execute("SELECT 1 FROM agro.audit_log WHERE object_table=%s AND object_id=%s AND actor_id=%s LIMIT 1",
+                                 (table,identifier,actor)).fetchone(),table
+            with pytest.raises(psycopg.errors.CheckViolation):
+                with c.transaction():
+                    c.execute("UPDATE agro.field_boundaries SET geometry=%s WHERE field_id=%s",
+                              (Jsonb({"type":"Point","coordinates":[39,55]}),field_id))
+            with pytest.raises(psycopg.errors.CheckViolation):
+                with c.transaction():
+                    c.execute("UPDATE agro.field_boundaries SET geometry=%s WHERE field_id=%s",
+                              (Jsonb({}),field_id))
+            with pytest.raises(psycopg.errors.CheckViolation):
+                with c.transaction():
+                    c.execute("UPDATE agro.analysis_zones SET geometry=%s WHERE id=%s",
+                              (Jsonb({"type":"Point","coordinates":[39,55]}),obs1["zone_id"]))
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                with c.transaction():
+                    c.execute("SET LOCAL ROLE agro_operator")
+                    c.execute("UPDATE agro.field_boundaries SET source='unauthorized' WHERE field_id=%s",(field_id,))
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                with c.transaction():
+                    c.execute("SET LOCAL ROLE agro_agronomist")
+                    c.execute("DELETE FROM agro.task_verifications WHERE id=%s",(proof["id"],))
+            assert c.execute("SELECT count(*) FROM agro.field_boundaries WHERE field_id=%s",(field_id,)).fetchone()[0]==1
+    migrate(admin)
     close_pool()

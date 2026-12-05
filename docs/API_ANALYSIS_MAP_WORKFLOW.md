@@ -1,6 +1,6 @@
 # API четырёх функций AgroDrone
 
-Режим: `APP_MODE=postgres`, после миграции `008_analysis_workflow.sql`. Все маршруты требуют `Authorization: Bearer <token>`; ошибки имеют форму `{"code":"...","message":"...","details":{}}`. В demo-режиме ответ `409 feature_unavailable`. Данные расчётов, границы и проверки сохраняются в PostgreSQL, прозрачный PNG хранится в защищённом каталоге загрузок.
+Режим: `APP_MODE=postgres`, после миграции `009_geo_provenance_audit.sql`. Все маршруты требуют `Authorization: Bearer <token>`; ошибки имеют форму `{"code":"...","message":"...","details":{}}`. В demo-режиме ответ `409 feature_unavailable`. Данные расчётов, границы и проверки сохраняются в PostgreSQL, прозрачный PNG хранится в защищённом каталоге загрузок.
 
 ## Права и основное правило
 
@@ -84,4 +84,4 @@
 
 `401 unauthorized` — нет/недействительный токен; `403 forbidden` — чужой файл или роль; `404 not_found` — отсутствует ID; `409 conflict` — повторное подтверждение, несовместимое поле или проверка до закрытия; `422 validation_error` — неверный GeoJSON, каналы, тип проблемы либо тело запроса. Для неверного TIFF/пары обработка завершается типизированным `unsupported/not_comparable`, причина видна через GET.
 
-Миграции: из каталога `db` выполнить `python scripts/migrate.py` с административным `DATABASE_URL`, либо из корня `psql -v ON_ERROR_STOP=1 -f db/database/install.sql`. Неизменённые `001–007` сохраняются; `008` добавляется один раз. Затем запустить backend с `APP_MODE=postgres`, `DATABASE_URL` сервисного несуперпользователя и `TOKEN_SECRET`. При запуске оставшиеся `processing` возвращаются в очередь и повторяются; совпадающие параметры и SHA-256 не создают новую строку. Рабочие файлы хранятся в `IMAGE_UPLOAD_DIR` и не включаются в Git.
+Миграции: из каталога `db` выполнить `python scripts/migrate.py` с административным `DATABASE_URL`, либо из корня `psql -v ON_ERROR_STOP=1 -f db/database/install.sql`. Неизменённые `001–007` сохраняются; `008` и `009` добавляются по одному разу. Затем запустить backend с `APP_MODE=postgres`, `DATABASE_URL` сервисного несуперпользователя и `TOKEN_SECRET`. При запуске оставшиеся `processing` возвращаются в очередь и повторяются; совпадающие параметры и SHA-256 не создают новую строку. Рабочие файлы хранятся в `IMAGE_UPLOAD_DIR` и не включаются в Git.

@@ -123,15 +123,16 @@ def request_analysis(image_id:int,payload:AnalysisRequest,background:BackgroundT
                 background.add_task(run_analysis,existing["id"])
             return _jsonable(existing|{"image_id":image_id})
         unsupported=image["content_type"]!="image/tiff" or uploaded_image_path(image) is None
+        c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(user["uid"]),))
         row=c.execute("""INSERT INTO agro.image_analysis
-            (image_id,field_id,sha256,algorithm_version,parameters_hash,red_band,nir_band,threshold,status,error_code,finished_at)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            (image_id,field_id,sha256,algorithm_version,parameters_hash,red_band,nir_band,threshold,status,error_code,finished_at,requested_by)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT(image_id,sha256,algorithm_version,parameters_hash) DO NOTHING
             RETURNING id,status,error_code""",
             (image_id,image["field_id"],image["sha256"],VERSION,digest,payload.red_band,payload.nir_band,
              payload.threshold,"unsupported" if unsupported else "queued",
              "red_nir_geotiff_required" if unsupported else None,
-             datetime.now(timezone.utc) if unsupported else None)).fetchone()
+             datetime.now(timezone.utc) if unsupported else None,user["uid"])).fetchone()
         if row is None:
             row=c.execute("""SELECT id,status,error_code FROM agro.image_analysis
                 WHERE image_id=%s AND sha256=%s AND algorithm_version=%s AND parameters_hash=%s""",
@@ -152,7 +153,8 @@ def list_analysis(image_id:int,limit:int=Query(20,ge=1,le=100),offset:int=Query(
         rows=c.execute("SELECT * FROM agro.image_analysis WHERE image_id=%s ORDER BY id DESC LIMIT %s OFFSET %s",
                        (image_id,limit,offset)).fetchall()
         for row in rows:
-            row["zones"]=[dict(z) for z in c.execute("""SELECT id,zone_code,geometry,area_ha,mean_ndvi,pixel_count
+            row["zones"]=[dict(z) for z in c.execute("""SELECT id,zone_code,geometry,area_ha,mean_ndvi,pixel_count,
+                source,created_at,created_by
                 FROM agro.analysis_zones WHERE analysis_id=%s ORDER BY id LIMIT 129""",(row["id"],))]
             row["preview_url"] = f'/api/v1/images/{image_id}/analysis/{row["id"]}/preview' if row["status"]=="completed" else None
     return _jsonable({"items":rows,"total":total,"limit":limit,"offset":offset})
@@ -195,10 +197,10 @@ def confirm_zone(payload:ZoneConfirmation,user:dict=Depends(allow("operator"))):
             _fail(409,"conflict","Зона уже подтверждена")
         c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(user["uid"]),))
         item=c.execute("""INSERT INTO agro.observations
-            (image_id,analysis_id,zone_id,fragment_code,ndvi,area_ha,quality,control_priority)
-            VALUES (%s,%s,%s,%s,%s,%s,'usable',%s) RETURNING id""",
+            (image_id,analysis_id,zone_id,fragment_code,ndvi,area_ha,quality,control_priority,confirmed_by)
+            VALUES (%s,%s,%s,%s,%s,%s,'usable',%s,%s) RETURNING id""",
             (row["image_id"],payload.analysis_id,payload.zone_id,payload.fragment_code,
-             row["mean_ndvi"],row["area_ha"],payload.control_priority)).fetchone()
+             row["mean_ndvi"],row["area_ha"],payload.control_priority,user["uid"])).fetchone()
         for code in sorted(set(payload.issue_types)):
             c.execute("INSERT INTO agro.observation_issues(observation_id,issue_type_id) VALUES (%s,%s)",
                       (item["id"],known[code]))
@@ -206,6 +208,8 @@ def confirm_zone(payload:ZoneConfirmation,user:dict=Depends(allow("operator"))):
 
 
 def _boundary(geo):
+    if "crs" in geo:
+        _fail(422,"validation_error","Граница должна быть GeoJSON WGS 84 без отдельного CRS")
     if geo.get("type")!="Polygon" or not isinstance(geo.get("coordinates"),list):
         _fail(422,"validation_error","Нужен GeoJSON Polygon")
     rings=geo["coordinates"]
@@ -230,10 +234,11 @@ def update_boundary(field_id:int,payload:BoundaryRequest,user:dict=Depends(allow
     with get_pool().connection() as c:
         if not c.execute("SELECT 1 FROM agro.fields WHERE id=%s",(field_id,)).fetchone():
             _fail(404,"not_found","Поле не найдено")
-        row=c.execute("""INSERT INTO agro.field_boundaries(field_id,geometry,source)
-            VALUES (%s,%s,%s) ON CONFLICT(field_id) DO UPDATE SET geometry=excluded.geometry,
-            source=excluded.source,updated_at=clock_timestamp() RETURNING *""",
-            (field_id,Jsonb(geom),payload.source.strip())).fetchone()
+        c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(user["uid"]),))
+        row=c.execute("""INSERT INTO agro.field_boundaries(field_id,geometry,source,confirmed_by)
+            VALUES (%s,%s,%s,%s) ON CONFLICT(field_id) DO UPDATE SET geometry=excluded.geometry,
+            source=excluded.source,confirmed_by=excluded.confirmed_by,updated_at=clock_timestamp() RETURNING *""",
+            (field_id,Jsonb(geom),payload.source.strip(),user["uid"])).fetchone()
     return _jsonable(row)
 
 
@@ -247,12 +252,14 @@ def field_map(field_id:int,limit:int=Query(100,ge=1,le=100),offset:int=Query(0,g
         boundary=c.execute("SELECT * FROM agro.field_boundaries WHERE field_id=%s",(field_id,)).fetchone()
         rows=c.execute("""SELECT 'image' AS kind,i.id,%s::bigint AS field_id,p.geometry,i.captured_at AS date,
                    i.flight_id,NULL::bigint AS observation_id,i.id AS image_id,
-                   CASE WHEN p.geometry IS NULL THEN 'coordinates_unavailable' END AS reason
+                   CASE WHEN p.geometry IS NULL THEN 'coordinates_unavailable' END AS reason,
+                   p.source AS geometry_source,p.updated_at AS geometry_updated_at,p.created_by AS geometry_author_id
                    FROM agro.image_records i JOIN agro.flights f ON f.id=i.flight_id
                    LEFT JOIN agro.image_footprints p ON p.image_id=i.id WHERE f.field_id=%s
                    UNION ALL
                    SELECT 'observation',o.id,%s,z.geometry,i.captured_at,i.flight_id,o.id,o.image_id,
-                   CASE WHEN z.geometry IS NULL THEN 'coordinates_unavailable' END
+                   CASE WHEN z.geometry IS NULL THEN 'coordinates_unavailable' END,
+                   z.source,z.created_at,z.created_by
                    FROM agro.observations o JOIN agro.image_records i ON i.id=o.image_id
                    JOIN agro.flights f ON f.id=i.flight_id
                    LEFT JOIN agro.analysis_zones z ON z.id=o.zone_id WHERE f.field_id=%s
@@ -340,10 +347,11 @@ def request_changes(field_id:int,payload:ComparisonRequest,background:Background
         if existing:
             if existing["status"]=="queued": background.add_task(run_comparison,existing["id"])
             return _jsonable(existing)
+        c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(user["uid"]),))
         row=c.execute("""INSERT INTO agro.image_comparisons
-            (field_id,before_analysis_id,after_analysis_id,algorithm_version,parameters_hash)
-            VALUES (%s,%s,%s,%s,%s) RETURNING id,status""",
-            (field_id,before["id"],after["id"],VERSION,digest)).fetchone()
+            (field_id,before_analysis_id,after_analysis_id,algorithm_version,parameters_hash,requested_by)
+            VALUES (%s,%s,%s,%s,%s,%s) RETURNING id,status""",
+            (field_id,before["id"],after["id"],VERSION,digest,user["uid"])).fetchone()
     background.add_task(run_comparison,row["id"])
     return row
 

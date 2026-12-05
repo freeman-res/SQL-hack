@@ -43,4 +43,14 @@ SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/008_anal
 \ir schema/008_analysis_workflow.sql
 INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/008_analysis_workflow.sql','cb696193a84569779b3a8d16608db5663f7403ee944778695f0d538e226a70eb');
 \endif
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/009_geo_provenance_audit.sql' AND checksum<>'60baaf2f51ec1dde60a5afaf61a709b25bccc49a005706781d73d0760a3fadf4') THEN
+  RAISE EXCEPTION 'Applied geo provenance migration has changed';
+ END IF;
+END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/009_geo_provenance_audit.sql') AS apply_geo_provenance \gset
+\if :apply_geo_provenance
+\ir schema/009_geo_provenance_audit.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/009_geo_provenance_audit.sql','60baaf2f51ec1dde60a5afaf61a709b25bccc49a005706781d73d0760a3fadf4');
+\endif
 COMMIT;

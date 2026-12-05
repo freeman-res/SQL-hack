@@ -68,18 +68,22 @@ def _run_analysis(analysis_id: int):
         metrics, zones, low = analyze(data, float(row["threshold"]))
         relative = _preview(low, analysis_id)
         with get_pool().connection() as c:
+            if row["requested_by"] is not None:
+                c.execute("SELECT set_config('agro.actor_id',%s,true)", (str(row["requested_by"]),))
             c.execute("""
-                INSERT INTO agro.image_footprints(image_id,field_id,geometry,source)
-                VALUES (%s,%s,%s,'geotiff_transform') ON CONFLICT(image_id) DO UPDATE
-                SET geometry=excluded.geometry,source=excluded.source
-            """, (row["image_id"],row["field_id"],Jsonb(footprint(data))))
+                INSERT INTO agro.image_footprints(image_id,field_id,geometry,source,created_by)
+                VALUES (%s,%s,%s,'geotiff_transform',%s) ON CONFLICT(image_id) DO UPDATE
+                SET geometry=excluded.geometry,source=excluded.source,
+                    created_by=COALESCE(agro.image_footprints.created_by,excluded.created_by),
+                    updated_at=clock_timestamp()
+            """, (row["image_id"],row["field_id"],Jsonb(footprint(data)),row["requested_by"]))
             c.execute("DELETE FROM agro.analysis_zones WHERE analysis_id=%s", (analysis_id,))
             for zone in zones:
                 c.execute("""
-                    INSERT INTO agro.analysis_zones(analysis_id,field_id,zone_code,geometry,area_ha,mean_ndvi,pixel_count)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s)
+                    INSERT INTO agro.analysis_zones(analysis_id,field_id,zone_code,geometry,area_ha,mean_ndvi,pixel_count,source,created_by)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """, (analysis_id,row["field_id"],zone["zone_code"],Jsonb(zone["geometry"]),
-                      zone["area_ha"],zone["mean_ndvi"],zone["pixel_count"]))
+                      zone["area_ha"],zone["mean_ndvi"],zone["pixel_count"],row["algorithm_version"],row["requested_by"]))
             c.execute("""
                 UPDATE agro.image_analysis SET status='completed',metrics=%s,preview_path=%s,
                     finished_at=clock_timestamp(),error_code=NULL WHERE id=%s

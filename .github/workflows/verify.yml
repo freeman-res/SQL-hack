@@ -41,9 +41,17 @@ jobs:
       - name: Full analysis workflow on original CSV and synthetic GeoTIFF
         env:
           FEATURE_ADMIN_URL: host=127.0.0.1 port=5432 dbname=agro_feature_ci_test user=postgres
+          UPGRADE_ADMIN_URL: host=127.0.0.1 port=5432 dbname=agro_upgrade_ci_test user=postgres
         run: |
           psql -h 127.0.0.1 -U postgres -d postgres -c 'CREATE DATABASE agro_feature_ci_test'
+          psql -h 127.0.0.1 -U postgres -d postgres -c 'CREATE DATABASE agro_upgrade_ci_test'
           python -m pytest backend/tests/test_feature_workflow_postgres.py -q
+      - name: SQL-only installer and additive upgrade
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -c 'CREATE DATABASE agro_install_ci_test'
+          psql -h 127.0.0.1 -U postgres -d agro_install_ci_test -v ON_ERROR_STOP=1 -f db/database/install.sql > /dev/null
+          psql -h 127.0.0.1 -U postgres -d agro_install_ci_test -v ON_ERROR_STOP=1 -f db/database/install.sql > /dev/null
+          psql -h 127.0.0.1 -U postgres -d agro_upgrade_ci_test -v ON_ERROR_STOP=1 -f db/database/upgrade_api.sql > /dev/null
 
   frontend:
     runs-on: ubuntu-latest

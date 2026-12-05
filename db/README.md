@@ -1,6 +1,6 @@
 # AgroDrone — часть №2: PostgreSQL и ETL
 
-Миграция `schema/008_analysis_workflow.sql` добавляет границы полей, геопривязку снимков, версии анализа NDVI, зоны, сравнения и фактические проверки поручений. Исходные CSV и миграции `001–007` остаются прежними. [Словарь данных](docs/data_dictionary.md), [полная ER-схема](docs/er_diagram.svg) и [контракт новых маршрутов](../docs/API_ANALYSIS_MAP_WORKFLOW.md) соответствуют расширенной схеме. Обновление существующей установки: `python scripts/migrate.py` или `psql -v ON_ERROR_STOP=1 -f database/upgrade_api.sql` с административным подключением.
+Миграции `schema/008_analysis_workflow.sql` и `schema/009_geo_provenance_audit.sql` добавляют границы полей, геопривязку снимков, версии анализа NDVI, зоны, сравнения и фактические проверки поручений. Исходные CSV и миграции `001–007` остаются прежними. [Словарь данных](docs/data_dictionary.md), [полная ER-схема](docs/er_diagram.dot) и [контракт новых маршрутов](../docs/API_ANALYSIS_MAP_WORKFLOW.md) соответствуют расширенной схеме. Обновление существующей установки: `python scripts/migrate.py` или `psql -v ON_ERROR_STOP=1 -f database/upgrade_api.sql` с административным подключением.
 
 Реализация задания Димы: схема PostgreSQL 17, миграции, ETL, роли, ограничения, история, аудит, представления, ER, тесты и инструкции.
 
@@ -140,7 +140,7 @@ python scripts/create_login.py agro_demo_operator operator
 
 - `database/` и `etl/`; рабочие примеры в `database/tests/demo.sql`.
 - `docs/backend_contract.md`: сигнатуры функций, семантика представлений, роли, ошибки и UTC.
-- `docs/data_dictionary.md` и `docs/er_diagram.svg`.
+- `docs/data_dictionary.md` и `docs/er_diagram.dot`.
 - Администратор применяет миграции отдельно; API подключается без superuser, без `agro_owner` и без `agro_importer`.
 - При подключении к общему Compose сервис API должен ждать успешного импорта оригинальных данных; одного успешного `init` недостаточно.
 
@@ -162,3 +162,5 @@ Q01–Q20 и риск-рейтинг остаются частью Егора (`
 | `docs/source/` | Копии исходной архитектуры и ТЗ №2 |
 
 Пароли, `.env`, виртуальное окружение и локальные подключения в комплект не включены.
+
+[Происхождение геоданных, ограничения и проверки миграции 009](docs/analysis_009.md).
