@@ -58,6 +58,21 @@ def test_empty_demo_stays_empty_without_explicit_seed(monkeypatch):
         assert client.get("/api/v1/dashboard", headers=operator).json()["observations"] == 0
 
 
+def test_issue_type_filter_on_problems_before_pagination(monkeypatch):
+    monkeypatch.setenv("DEMO_SEED", "1")
+    with TestClient(app) as client:
+        headers = auth(client, "operator")
+        all_issues = client.get("/api/v1/issues", headers=headers).json()["items"]
+        selected = all_issues[0]["type"]
+        expected = [item for item in all_issues if item["type"] == selected]
+        response = client.get("/api/v1/issues", headers=headers,
+                              params={"issue_type": selected, "limit": 1}).json()
+        assert response["total"] == len(expected)
+        assert response["items"] == expected[:1]
+        assert client.get("/api/v1/issues", headers=headers,
+                          params={"issue_type": "unknown_type"}).json()["total"] == 0
+
+
 def test_seeded_demo_tells_a_complete_story(monkeypatch):
     monkeypatch.setenv("DEMO_SEED", "1")
     with TestClient(app) as client:

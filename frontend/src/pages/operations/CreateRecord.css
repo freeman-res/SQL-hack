@@ -1,0 +1,186 @@
+.ops-panel.create-record {
+  min-width: 0;
+  margin: 0;
+  padding: 24px;
+  border: 1px solid #e1e6da;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #293628;
+}
+
+.ops-panel.create-record > h2 {
+  margin: 0 0 24px;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.create-record .ops-form {
+  display: grid;
+  gap: 24px;
+}
+
+.create-record .ops-form > fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 24px 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.create-record .ops-form label {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  color: #657060;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.create-record .ops-form input,
+.create-record .ops-form select,
+.create-record .ops-form textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #293628;
+  font: inherit;
+  font-size: 14px;
+}
+
+.create-record .ops-form select[multiple] {
+  min-height: 140px;
+}
+
+.create-record .ops-form textarea {
+  min-height: 110px;
+}
+
+.create-record .ops-form small {
+  color: #657060;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.create-record .entry-form__before-fields {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.create-record .entry-form__before-fields > label {
+  width: 100%;
+}
+
+.create-record .entry-form__before-fields p {
+  margin: 0;
+  color: #657060;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.create-record--flights .entry-form__field[data-field="route_code"] {
+  grid-column: 1 / -1;
+}
+
+.create-record--observations .entry-form__field[data-field="image_id"],
+.create-record--observations .entry-form__field[data-field="issue_types"] {
+  grid-column: 1 / -1;
+}
+
+.create-record .ops-form > .ops-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+  padding-top: 24px;
+  border-top: 1px solid #e9ece4;
+}
+
+.ops-panel.create-record button {
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid #d5ddce;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #306b54;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.ops-panel.create-record button:hover:not(:disabled) {
+  border-color: #bccbb1;
+  background: #edf3e6;
+}
+
+.ops-panel.create-record button[type="submit"] {
+  border-color: #306b54;
+  background: #306b54;
+  color: #ffffff;
+}
+
+.ops-panel.create-record button[type="submit"]:hover:not(:disabled) {
+  border-color: #255640;
+  background: #255640;
+}
+
+.ops-panel.create-record button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ops-panel.create-record button:focus-visible,
+.ops-panel.create-record input:focus-visible,
+.ops-panel.create-record select:focus-visible,
+.ops-panel.create-record textarea:focus-visible {
+  outline: 3px solid #91baa5;
+  outline-offset: 3px;
+}
+
+.ops-panel.create-record [role="alert"] {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: #fff3ef;
+  color: #8c241b;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.ops-panel.create-record [role="alert"] p {
+  color: inherit;
+}
+
+.ops-panel.create-record [role="alert"] button {
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .ops-panel.create-record {
+    padding: 18px;
+  }
+
+  .create-record .ops-form > fieldset {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .ops-panel.create-record > h2 {
+    font-size: 21px;
+  }
+}

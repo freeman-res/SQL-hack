@@ -6,6 +6,13 @@ erDiagram
     pilots ||--o{ flights : pilots
     flights ||--o{ image_records : captures
     image_records ||--o{ observations : fragments
+    fields ||--o| field_boundaries : boundary
+    image_records ||--o| image_footprints : footprint
+    image_records ||--o{ image_analysis : analyzed
+    image_analysis ||--o{ analysis_zones : detects
+    analysis_zones |o--o| observations : confirmed
+    image_analysis ||--o{ image_comparisons : before
+    image_analysis ||--o{ image_comparisons : after
     observations ||--o{ observation_issues : detects
     issue_types ||--o{ observation_issues : classifies
     fields ||--o{ action_tasks : assigned
@@ -16,5 +23,8 @@ erDiagram
     flights |o--o{ ground_inspections : optional_reference
     agronomists ||--o{ ground_inspections : inspects
     action_tasks ||--o{ task_status_history : changes
+    action_tasks ||--o{ task_verifications : verified
+    observations |o--o{ task_verifications : evidence
+    ground_inspections |o--o{ task_verifications : evidence
     users ||--o{ user_roles : has
     roles ||--o{ user_roles : grants

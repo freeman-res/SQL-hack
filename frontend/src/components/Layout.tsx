@@ -29,12 +29,11 @@ export default function Layout({
       />
 
       <div className="app-layout__workspace">
-        {topBar && <div className="app-layout__topbar">{topBar}</div>}
-
         <Header
           activeSection={activeSection}
           activeSubsection={activeSubsection}
           onSubsectionChange={onSubsectionChange}
+          topBar={topBar}
         />
 
         <main className="page-content">{children}</main>

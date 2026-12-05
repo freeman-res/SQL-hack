@@ -43,7 +43,7 @@
 
 - `GET /api/v1/reference-data`: поля, дроны, пилоты, агрономы, типы проблем; без пользователей и паролей.
 - `GET /api/v1/images?flight_id=…&limit=…&offset=…`: выбор снимка для наблюдения.
-- `GET /api/v1/issues?field_id=…&observation_id=…&status=…&limit=…&offset=…`: проблемы с фильтрами.
+- `GET /api/v1/issues?field_id=…&observation_id=…&status=…&issue_type=…&limit=…&offset=…`: проблемы с фильтрами. `issue_type` — код типа из `/api/v1/reference-data` → `issue_types`, например `water_stress`; фильтрация выполняется до пагинации, `total` отражает выбранный тип.
 - `GET /api/v1/tasks/{id}/issues`: все основания конкретного поручения (items/total/limit/offset); 404 при неизвестном поручении.
 - `GET /api/v1/drones` теперь соблюдает limit/offset.
 

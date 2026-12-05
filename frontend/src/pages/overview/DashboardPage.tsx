@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import MetricCard from "../../components/MetricCard";
+import FieldScopeFilters from "../../components/FieldScopeFilters";
+import DateSliceInput from "../../components/DateSliceInput";
 import { useApi } from "../../api/useApi";
 import { DEFAULT_AS_OF, getDashboard } from "../../api/overview";
 import type { DashboardResponse } from "../../api/types";
 import "./DashboardPage.css";
-import DateSliceInput from "../../components/DateSliceInput";
 
 type DashboardState =
   | { status: "loading" }
@@ -14,10 +15,7 @@ type DashboardState =
 
 type MetricKey = "fields" | "flights" | "observations" | "open_tasks";
 
-const metrics: {
-  key: MetricKey;
-  label: string;
-}[] = [
+const metrics: { key: MetricKey; label: string }[] = [
   { key: "fields", label: "Поля" },
   { key: "flights", label: "Полёты" },
   { key: "observations", label: "Наблюдения" },
@@ -45,6 +43,8 @@ export default function DashboardPage() {
   const api = useApi();
 
   const [asOf, setAsOf] = useState(DEFAULT_AS_OF);
+  const [farmId, setFarmId] = useState<number | null>(null);
+  const [cropId, setCropId] = useState<number | null>(null);
 
   const [state, setState] = useState<DashboardState>({
     status: "loading",
@@ -59,11 +59,12 @@ export default function DashboardPage() {
       setState({ status: "loading" });
 
       try {
-        const data = await getDashboard(api, asOf, controller.signal);
+        const data = await getDashboard(api, asOf, controller.signal, {
+          farmId,
+          cropId,
+        });
 
-        if (controller.signal.aborted) {
-          return;
-        }
+        if (controller.signal.aborted) return;
 
         if (data == null) {
           setState({ status: "empty" });
@@ -72,9 +73,7 @@ export default function DashboardPage() {
 
         setState({ status: "success", data });
       } catch (error: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
+        if (controller.signal.aborted) return;
 
         setState({
           status: "error",
@@ -88,10 +87,8 @@ export default function DashboardPage() {
 
     void loadDashboard();
 
-    return () => {
-      controller.abort();
-    };
-  }, [api, asOf, requestNumber]);
+    return () => controller.abort();
+  }, [api, asOf, farmId, cropId, requestNumber]);
 
   function handleRetry() {
     setRequestNumber((current) => current + 1);
@@ -112,6 +109,22 @@ export default function DashboardPage() {
         />
       </div>
 
+      <FieldScopeFilters
+        farmId={farmId}
+        cropId={cropId}
+        onChange={(value) => {
+          setState({ status: "loading" });
+          setFarmId(value.farmId);
+          setCropId(value.cropId);
+        }}
+        onReset={() => {
+          setState({ status: "loading" });
+          setFarmId(null);
+          setCropId(null);
+          handleRetry();
+        }}
+      />
+
       {state.status === "loading" && (
         <section
           className="dashboard dashboard__state"
@@ -128,7 +141,6 @@ export default function DashboardPage() {
             <h2 className="dashboard__section-title">
               Не удалось загрузить данные
             </h2>
-
             <p className="dashboard__muted">{state.message}</p>
           </div>
 

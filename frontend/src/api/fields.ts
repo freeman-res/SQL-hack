@@ -7,10 +7,24 @@ import type {
   PaginatedResponse,
 } from "./types";
 
-interface GetFieldsOptions {
+export interface FieldScope {
+  farmId?: number | null;
+  cropId?: number | null;
+}
+
+interface GetFieldsOptions extends FieldScope {
   limit?: number;
   offset?: number;
-  farmId?: number;
+}
+
+export interface FieldFilterOption {
+  id: number;
+  name: string;
+}
+
+export interface FieldFilterOptions {
+  farms: FieldFilterOption[];
+  crops: FieldFilterOption[];
 }
 
 export type FieldSearchOption = Pick<Field, "id" | "name" | "code">;
@@ -21,11 +35,33 @@ function checkFieldId(fieldId: number): void {
   }
 }
 
-export function getFields(
-  api: ProtectedApi,
-  options: GetFieldsOptions = {},
-  signal?: AbortSignal,
-): Promise<PaginatedResponse<Field> | null> {
+export function appendFieldScope(
+  params: URLSearchParams,
+  scope: FieldScope,
+): void {
+  const entries = [
+    ["farm_id", scope.farmId],
+    ["crop_id", scope.cropId],
+  ] as const;
+
+  for (const [name, value] of entries) {
+    if (value === null || value === undefined) {
+      continue;
+    }
+
+    if (!Number.isSafeInteger(value)) {
+      throw new Error(
+        name === "farm_id"
+          ? "Идентификатор хозяйства должен быть целым числом."
+          : "Идентификатор культуры должен быть целым числом.",
+      );
+    }
+
+    params.set(name, String(value));
+  }
+}
+
+export function getFieldsPath(options: GetFieldsOptions = {}): string {
   const limit = options.limit ?? 20;
   const offset = options.offset ?? 0;
 
@@ -44,16 +80,18 @@ export function getFields(
     offset: String(offset),
   });
 
-  if (options.farmId !== undefined) {
-    if (!Number.isSafeInteger(options.farmId)) {
-      throw new Error("Идентификатор хозяйства должен быть целым числом.");
-    }
+  appendFieldScope(params, options);
 
-    params.set("farm_id", String(options.farmId));
-  }
+  return `/fields?${params.toString()}`;
+}
 
+export function getFields(
+  api: ProtectedApi,
+  options: GetFieldsOptions = {},
+  signal?: AbortSignal,
+): Promise<PaginatedResponse<Field> | null> {
   return api.get<PaginatedResponse<Field> | null>(
-    `/fields?${params.toString()}`,
+    getFieldsPath(options),
     signal,
   );
 }
@@ -130,4 +168,45 @@ export async function getFieldSearchOptions(
       code: row.code,
     };
   });
+}
+
+export async function getFieldFilterOptions(
+  api: ProtectedApi,
+  signal?: AbortSignal,
+): Promise<FieldFilterOptions> {
+  const rows = await allRows(api, "/fields", signal);
+
+  const farms = new Map<number, string>();
+  const crops = new Map<number, string>();
+
+  for (const row of rows) {
+    if (
+      typeof row.farm_id === "number" &&
+      Number.isSafeInteger(row.farm_id) &&
+      typeof row.farm_name === "string" &&
+      row.farm_name.trim() !== ""
+    ) {
+      farms.set(row.farm_id, row.farm_name);
+    }
+
+    if (
+      typeof row.crop_id === "number" &&
+      Number.isSafeInteger(row.crop_id) &&
+      typeof row.crop_name === "string" &&
+      row.crop_name.trim() !== ""
+    ) {
+      crops.set(row.crop_id, row.crop_name);
+    }
+  }
+
+  function options(values: Map<number, string>): FieldFilterOption[] {
+    return Array.from(values, ([id, name]) => ({ id, name })).sort((a, b) =>
+      a.name.localeCompare(b.name, "ru"),
+    );
+  }
+
+  return {
+    farms: options(farms),
+    crops: options(crops),
+  };
 }

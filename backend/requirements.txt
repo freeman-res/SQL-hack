@@ -7,3 +7,7 @@ httpx>=0.28,<1
 psycopg[binary]==3.3.6
 psycopg-pool==3.3.3
 python-multipart>=0.0.20,<1
+rasterio==1.4.4
+numpy==2.3.5
+shapely==2.1.2
+pillow==12.0.0

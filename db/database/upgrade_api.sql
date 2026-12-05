@@ -1,4 +1,4 @@
--- Additive psql upgrade for an existing database. Original install.sql is unchanged.
+-- Additive psql upgrade for an existing database. Migrations are forward-only.
 \set ON_ERROR_STOP on
 BEGIN;
 SELECT pg_advisory_xact_lock(1762026001);
@@ -32,5 +32,15 @@ SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/007_imag
 \if :apply_image_metadata
 \ir schema/007_image_upload_metadata.sql
 INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/007_image_upload_metadata.sql','7a86b06c56286db59d6860dbfbca779a3668f209c287de4b25830048315ff5c4');
+\endif
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/008_analysis_workflow.sql' AND checksum<>'cb696193a84569779b3a8d16608db5663f7403ee944778695f0d538e226a70eb') THEN
+  RAISE EXCEPTION 'Applied analysis workflow migration has changed';
+ END IF;
+END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/008_analysis_workflow.sql') AS apply_analysis_workflow \gset
+\if :apply_analysis_workflow
+\ir schema/008_analysis_workflow.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/008_analysis_workflow.sql','cb696193a84569779b3a8d16608db5663f7403ee944778695f0d538e226a70eb');
 \endif
 COMMIT;

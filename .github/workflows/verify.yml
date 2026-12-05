@@ -38,6 +38,12 @@ jobs:
         run: python -m unittest discover -s db/database/tests -p test_database.py -v
       - name: Upload metadata SQL checks
         run: psql -h 127.0.0.1 -U postgres -d agrodrone_test -v ON_ERROR_STOP=1 -f db/database/tests/image_upload_metadata.sql
+      - name: Full analysis workflow on original CSV and synthetic GeoTIFF
+        env:
+          FEATURE_ADMIN_URL: host=127.0.0.1 port=5432 dbname=agro_feature_ci_test user=postgres
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -c 'CREATE DATABASE agro_feature_ci_test'
+          python -m pytest backend/tests/test_feature_workflow_postgres.py -q
 
   frontend:
     runs-on: ubuntu-latest

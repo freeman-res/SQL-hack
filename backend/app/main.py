@@ -29,7 +29,7 @@ app.add_middleware(
     allow_origins=[origin.strip() for origin in os.getenv(
         "FRONTEND_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
     ).split(",") if origin.strip()],
-    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -97,6 +97,8 @@ def startup():
     if mode == "postgres":
         from .pg_store import PostgresStore
         PostgresStore.verify()
+        from .analysis_jobs import start_recovery
+        start_recovery()
         return
     if mode != "demo":
         raise RuntimeError("APP_MODE должен быть demo или postgres")
@@ -337,21 +339,30 @@ async def upload_image(flight_id: int, file: UploadFile = File(...), captured_at
         relative = f"uploads/{flight_id}/{target.name}"
         if target.exists() or any(i["file_path"] == relative for i in s.images.values()):
             fail(409, "duplicate_image", "Этот снимок уже загружен для вылета")
-        os.link(temp_path, target)  # Atomic, fails if another upload got there first.
-        linked = True
+        try:
+            os.link(temp_path, target)  # Atomic, fails if another upload got there first.
+            linked = True
+        except PermissionError:
+            # Some Windows volumes and sandboxes disallow hard links. Exclusive
+            # creation still prevents a concurrent upload replacing this file.
+            with target.open("xb") as destination:
+                linked = True
+                with temp_path.open("rb") as source:
+                    while chunk := source.read(1024 * 1024):
+                        destination.write(chunk)
         if getattr(s, "postgres", False):
             identifier = pg_mutate(s, user["uid"], lambda connection: connection.execute("""
                 INSERT INTO agro.image_records(flight_id,file_path,captured_at,original_name,
-                                               size_bytes,content_type,sha256,uploaded_at)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,clock_timestamp()) RETURNING id,uploaded_at
+                                               size_bytes,content_type,sha256,uploaded_at,uploaded_by)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,clock_timestamp(),%s) RETURNING id,uploaded_at
             """, (flight_id, relative, captured_at.astimezone(timezone.utc), original_name,
-                  size, IMAGE_TYPES[kind], digest.hexdigest())).fetchone())
+                  size, IMAGE_TYPES[kind], digest.hexdigest(),user["uid"])).fetchone())
             committed = True
             item = {"id": identifier["id"], "flight_id": flight_id, "file_path": relative,
                     "captured_at": captured_at.astimezone(timezone.utc).isoformat(),
                     "archive_folder": None, "original_name": original_name, "size_bytes": size,
                     "content_type": IMAGE_TYPES[kind], "sha256": digest.hexdigest(),
-                    "uploaded_at": identifier["uploaded_at"].isoformat()}
+                    "uploaded_at": identifier["uploaded_at"].isoformat(),"uploaded_by":user["uid"]}
         else:
             item = s.add("images", {"flight_id": flight_id, "file_path": relative,
                                     "captured_at": captured_at.astimezone(timezone.utc).isoformat(),
@@ -710,11 +721,13 @@ def reference_data(s: DemoStore = Depends(store)):
 @app.get("/api/v1/issues")
 def issues(limit: int = Query(100, ge=1, le=100), offset: int = Query(0, ge=0),
            field_id: int | None = None, observation_id: int | None = None,
-           status: str | None = None, s: DemoStore = Depends(store)):
+           status: str | None = None, issue_type: str | None = None,
+           s: DemoStore = Depends(store)):
     rows = [item for item in s.issues.values()
             if (field_id is None or item["field_id"] == field_id)
             and (observation_id is None or item["observation_id"] == observation_id)
-            and (status is None or item["status"] == status)]
+            and (status is None or item["status"] == status)
+            and (not issue_type or item["type"] == issue_type)]
     return page(ordering(rows), limit, offset)
 
 
@@ -733,3 +746,7 @@ def task_issues(task_id: int, s: DemoStore = Depends(store)):
         fail(404, "not_found", "Поручение не найдено")
     rows = ordering([s.issues[identifier] for identifier in item["issue_ids"]])
     return {"items": rows, "total": len(rows), "limit": len(rows), "offset": 0}
+
+
+from .features import router as features_router
+app.include_router(features_router)

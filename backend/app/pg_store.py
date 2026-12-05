@@ -72,7 +72,7 @@ class PostgresStore:
                     JOIN agro.pilots p ON p.id=f.pilot_id""")
                 self.images = self._table(connection, """
                     SELECT id,flight_id,file_path,captured_at,archive_folder,original_name,
-                           size_bytes,content_type,sha256,uploaded_at FROM agro.image_records""")
+                           size_bytes,content_type,sha256,uploaded_at,uploaded_by FROM agro.image_records""")
                 self.observations = self._table(connection, """
                     SELECT o.id,o.image_id,i.flight_id,f.field_id,o.fragment_code,
                            o.ndvi,o.area_ha,o.quality,o.control_priority
@@ -95,7 +95,7 @@ class PostgresStore:
                     observation.setdefault("issue_types", [])
                 self.tasks = self._table(connection, """
                     SELECT t.id,t.code,t.field_id,t.action,t.priority,t.due_date,
-                           t.created_at,t.status,t.closed_on,t.result,t.assignee_id,
+                           t.created_at,t.status,t.closed_on,t.closed_at,t.result,t.assignee_id,
                            a.full_name AS created_by,
                            ARRAY(SELECT ti.issue_id FROM agro.task_issues ti
                                  WHERE ti.task_id=t.id ORDER BY ti.issue_id) AS issue_ids
@@ -142,6 +142,9 @@ class PostgresStore:
             """).fetchone()["total"]
             if columns != 5:
                 raise RuntimeError("Примените миграцию 007_image_upload_metadata.sql перед запуском API")
+            if not connection.execute("""SELECT 1 FROM information_schema.tables
+                WHERE table_schema='agro' AND table_name='image_analysis'""").fetchone():
+                raise RuntimeError("Примените миграцию 008_analysis_workflow.sql перед запуском API")
             if connection.execute("SELECT agro.api_contract_version() AS version").fetchone()["version"] != 1:
                 raise RuntimeError("Примените миграцию 005_api_integration.sql")
             imported = connection.execute("""

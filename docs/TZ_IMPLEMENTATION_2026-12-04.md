@@ -16,7 +16,7 @@
 
 - `GET /fields?farm_id=&crop_id=`; `GET /dashboard?as_of=&farm_id=&crop_id=`; `GET /analytics/risks?as_of=&field_id=&farm_id=&crop_id=`.
 - `GET /flights?field_id=&status=&sort_by=started_at|code|id&sort_order=asc|desc` включает `image_count`.
-- `GET /observations?field_id=&quality=&ndvi_min=&ndvi_max=&issue_type=`. Диапазон NDVI: от −1 до 1; минимум не больше максимума.
+- `GET /observations?field_id=&quality=&ndvi_min=&ndvi_max=`. Диапазон NDVI: от −1 до 1; минимум не больше максимума. Фильтр по типу проблемы расположен на вкладке «Проблемы» и передаётся в `GET /issues?issue_type=`. Старый параметр `issue_type` у `/observations` сохранён для совместимости.
 - `GET /recommendations?as_of=&field_id=&rule=`. У каждой записи есть `evidence_ids`, `reason`, `action`, `requires_confirmation`.
 - `GET /analytics/comparison?as_of=` возвращает `match_type=explicit|candidate|unmatched`, `days_apart`, `moisture_pct`, `assessment`, `flight_evidence`. Кандидат не выдаётся за явную связь.
 - `GET /analytics/before-after?as_of=&field_id=` возвращает ID рейсов, временные интервалы и измерения до/после; отсутствие рейса представлено `null`.

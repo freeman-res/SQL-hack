@@ -29,6 +29,8 @@ const recommendationRules: {
   { value: "retake", label: "Повторная съёмка" },
   { value: "overdue", label: "Просроченное поручение" },
   { value: "issue_without_task", label: "Проблема без поручения" },
+  { value: "water_stress", label: "Водный стресс" },
+  { value: "leaf_damage", label: "Повреждение листьев" },
 ];
 
 function isRecommendationsResponse(
@@ -201,6 +203,7 @@ export default function RecommendationsPage({
             <h2 className="dashboard__section-title">
               Не удалось загрузить рекомендации
             </h2>
+
             <p className="dashboard__muted">{errorMessage}</p>
           </div>
 
@@ -272,6 +275,7 @@ export default function RecommendationsPage({
                   </div>
 
                   <h3 className="recommendation-card__title">{item.action}</h3>
+
                   <p className="recommendation-card__reason">{item.reason}</p>
 
                   {item.evidence_ids.length > 0 && (

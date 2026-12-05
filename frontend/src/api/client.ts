@@ -9,7 +9,7 @@ interface AuthorizationOptions {
 }
 
 interface ApiRequestOptions extends AuthorizationOptions {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
 }
 
@@ -131,7 +131,7 @@ async function throwResponseError(
 async function requestResponse(
   path: string,
   options: AuthorizationOptions,
-  method: "GET" | "POST" | "PATCH" | "DELETE",
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
   body: BodyInit | undefined,
   accept: string,
   contentType?: string,
@@ -226,27 +226,5 @@ export async function apiBlobRequest(
     return await response.blob();
   } catch (error: unknown) {
     rethrowConnectionError(error);
-  }
-}
-
-export async function apiDelete(
-  path: string,
-  options: AuthorizationOptions = {},
-): Promise<void> {
-  const response = await requestResponse(
-    path,
-    options,
-    "DELETE",
-    undefined,
-    "application/json",
-  );
-  const payload = await readPayload(response);
-
-  if (!isObject(payload) || payload.deleted !== true) {
-    throw new ApiError(
-      "Сервер не подтвердил удаление снимка. Обновите список и проверьте состояние.",
-      response.status,
-      "invalid_response",
-    );
   }
 }

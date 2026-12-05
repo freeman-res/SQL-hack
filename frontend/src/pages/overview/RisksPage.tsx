@@ -13,6 +13,7 @@ import type {
 import { useResource } from "../../api/useResource";
 import DateSliceInput from "../../components/DateSliceInput";
 import FieldSearch from "../../components/FieldSearch";
+import FieldScopeFilters from "../../components/FieldScopeFilters";
 import RiskFactors from "./RiskFactors";
 import "./DashboardPage.css";
 import "./RisksPage.css";
@@ -73,10 +74,14 @@ export default function RisksPage({
   const [localFilters, setLocalFilters] = useState<RiskFilters>({
     asOf: DEFAULT_AS_OF,
     fieldId: null,
+    farmId: null,
+    cropId: null,
     offset: 0,
   });
 
   const [requestNumber, setRequestNumber] = useState(0);
+  const [searchResetNumber, setSearchResetNumber] = useState(0);
+
   const currentFilters = filters && onFiltersChange ? filters : localFilters;
 
   function changeFilters(patch: Partial<RiskFilters>) {
@@ -91,7 +96,7 @@ export default function RisksPage({
 
   const path = serverFiltering
     ? getRisksPath(currentFilters)
-    : getDashboardPath(currentFilters.asOf);
+    : getDashboardPath(currentFilters.asOf, currentFilters);
 
   const { data, error, loading } = useResource<
     DashboardResponse | PaginatedResponse<FieldRisk> | null
@@ -114,7 +119,14 @@ export default function RisksPage({
     ? (page?.items ?? [])
     : (dashboard?.risks ?? []);
 
+  const total = serverFiltering ? page?.total : dashboard?.fields;
+
   const empty = !loading && !errorMessage && risks.length === 0;
+
+  const hasFilters =
+    currentFilters.fieldId !== null ||
+    currentFilters.farmId != null ||
+    currentFilters.cropId != null;
 
   function handleRetry() {
     setRequestNumber((current) => current + 1);
@@ -126,8 +138,19 @@ export default function RisksPage({
     }
   }
 
+  function resetFilters() {
+    changeFilters({
+      fieldId: null,
+      farmId: null,
+      cropId: null,
+      offset: 0,
+    });
+
+    setSearchResetNumber((current) => current + 1);
+  }
+
   return (
-    <div className="dashboard">
+    <div className="dashboard risks-page">
       <div className="dashboard__meta">
         <DateSliceInput
           key={currentFilters.asOf}
@@ -136,31 +159,55 @@ export default function RisksPage({
         />
       </div>
 
-      {serverFiltering && !loading && !errorMessage && (
-        <p className="risks-results__count">
-          Всего полей:{" "}
-          <strong>{(page?.total ?? 0).toLocaleString("ru-RU")}</strong>
-        </p>
-      )}
+      <h2
+        id="risks-fields-title"
+        className="dashboard__section-title risks-page__title"
+      >
+        Оценки по полям
+      </h2>
 
-      {serverFiltering && (
-        <FieldSearch
-          value={currentFilters.fieldId}
-          onChange={(fieldId) => changeFilters({ fieldId, offset: 0 })}
-        />
-      )}
+      <p className="risks-results__count">
+        Всего полей:{" "}
+        <strong>
+          {loading
+            ? "…"
+            : errorMessage || total == null
+              ? "—"
+              : total.toLocaleString("ru-RU")}
+        </strong>
+      </p>
 
-      {serverFiltering && (
-        <div className="risks-results">
-          <h2 id="risks-fields-title" className="dashboard__section-title">
-            Оценки по полям
-          </h2>
+      <FieldScopeFilters
+        farmId={currentFilters.farmId ?? null}
+        cropId={currentFilters.cropId ?? null}
+        onChange={(value) => changeFilters({ ...value, offset: 0 })}
+      />
+
+      <div className="risks-page__toolbar">
+        {serverFiltering && (
+          <FieldSearch
+            key={searchResetNumber}
+            value={currentFilters.fieldId}
+            onChange={(fieldId) => changeFilters({ fieldId, offset: 0 })}
+            label="Поиск"
+            placeholder="Введите название, код или ID поля"
+          />
+        )}
+
+        <div className="risks-page__actions">
+          <button
+            className="risks-refresh risks-page__reset"
+            type="button"
+            onClick={resetFilters}
+          >
+            Сбросить фильтры
+          </button>
 
           <button className="risks-refresh" type="button" onClick={handleRetry}>
             Обновить
           </button>
         </div>
-      )}
+      </div>
 
       {loading && (
         <section
@@ -198,8 +245,8 @@ export default function RisksPage({
           <p className="dashboard__muted">
             {serverFiltering && currentFilters.offset > 0
               ? "На этой странице записей нет. Вернитесь к первой странице."
-              : serverFiltering && currentFilters.fieldId !== null
-                ? "Для выбранного поля и даты оценки риска не найдены."
+              : hasFilters
+                ? "По выбранным фильтрам и дате оценки риска не найдены."
                 : "Источник не вернул оценки риска для выбранной даты."}
           </p>
 
@@ -225,14 +272,6 @@ export default function RisksPage({
 
       {!loading && !errorMessage && risks.length > 0 && (
         <section aria-labelledby="risks-fields-title">
-          {!serverFiltering && (
-            <div className="risks-results">
-              <h2 id="risks-fields-title" className="dashboard__section-title">
-                Оценки по полям
-              </h2>
-            </div>
-          )}
-
           <div className="risks-grid">
             {risks.map((risk) => (
               <article
