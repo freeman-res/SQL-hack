@@ -161,6 +161,12 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
         assert next(row for row in unsupported if row["id"]==reversed_analysis["id"])["status"]=="unsupported"
         new_analysis=check(client.post(f'/api/v1/images/{first["id"]}/analysis',headers=operator,
             json={"red_band":1,"nir_band":2,"threshold":.45}))
+        reused=check(client.post(f'/api/v1/images/{first["id"]}/analysis',headers=operator,
+            json={"red_band":1,"nir_band":2,"threshold":.35}))
+        selected=check(client.get(f'/api/v1/images/{first["id"]}/analysis/{reused["id"]}',headers=operator))
+        assert selected["id"]==reused["id"] and selected["threshold"]==.35
+        assert selected["zones"] and selected["preview_url"]
+        assert client.get(f'/api/v1/images/{png["id"]}/analysis/{reused["id"]}',headers=operator).status_code==404
         new_zone=check(client.get(f'/api/v1/images/{first["id"]}/analysis',headers=operator))["items"][0]["zones"][0]["id"]
         collision=client.post('/api/v1/observations/from-analysis',headers=operator,json={
             "analysis_id":new_analysis["id"],"zone_id":new_zone,"fragment_code":"API-ZONE-100",
@@ -183,12 +189,17 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
         today=datetime.now(timezone.utc)+timedelta(seconds=2)
         second,obs2=flight_and_analysis(today,300,.7)
         pairs=check(client.get(f"/api/v1/fields/{field_id}/image-pairs",headers=agronomist))["items"]
-        assert any(p["before_image_id"]==first["id"] and p["after_image_id"]==second["id"] for p in pairs)
+        selected_pairs=[p for p in pairs if p["before_image_id"]==first["id"] and p["after_image_id"]==second["id"]]
+        assert len(selected_pairs)==1
+        assert selected_pairs[0]["before_analysis_id"]==new_analysis["id"]
+        assert check(client.get(f"/api/v1/fields/{field_id}/image-pairs?limit=1&offset=1",headers=agronomist))["items"]==[]
         comparison=check(client.post(f"/api/v1/fields/{field_id}/changes",headers=agronomist,
                                      json={"before_image_id":first["id"],"after_image_id":second["id"]}))
         assert comparison["status"]=="queued"
         result=check(client.get(f'/api/v1/fields/{field_id}/changes/{comparison["id"]}',headers=agronomist))
         assert result["status"]=="completed" and result["metrics"]["delta_ndvi"]==pytest.approx(.5)
+        assert result["before_analysis_id"]==selected_pairs[0]["before_analysis_id"]
+        assert result["after_analysis_id"]==selected_pairs[0]["after_analysis_id"]
         assert check(client.post(f"/api/v1/fields/{field_id}/changes",headers=agronomist,
             json={"before_image_id":first["id"],"after_image_id":second["id"]}))["id"]==comparison["id"]
         assert client.post(f'/api/v1/tasks/{task["id"]}/verifications',headers=operator,

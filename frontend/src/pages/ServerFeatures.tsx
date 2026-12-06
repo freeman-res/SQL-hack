@@ -37,6 +37,7 @@ export function ServerImageAnalysis({ image, onClose }: { image: ImageRecord; on
   const [nirBand, setNirBand] = useState(2);
   const [threshold, setThreshold] = useState(0.35);
   const [analysis, setAnalysis] = useState<AnalysisRow | null>(null);
+  const [analysisId, setAnalysisId] = useState<number | null>(null);
   const [types, setTypes] = useState<{ code: string; name: string }[]>([]);
   const [type, setType] = useState("");
   const [zoneId, setZoneId] = useState<number | null>(null);
@@ -49,11 +50,15 @@ export function ServerImageAnalysis({ image, onClose }: { image: ImageRecord; on
 
   useEffect(() => {
     const controller = new AbortController();
-    api.get<PaginatedResponse<AnalysisRow>>(`/images/${image.id}/analysis?limit=100`, controller.signal)
-      .then((response) => { if (!controller.signal.aborted) setAnalysis(response.items[0] ?? null); })
+    if (analysisId === 0) return;
+    const request = analysisId === null
+      ? api.get<PaginatedResponse<AnalysisRow>>(`/images/${image.id}/analysis?limit=1`, controller.signal)
+          .then((response) => response.items[0] ?? null)
+      : api.get<AnalysisRow>(`/images/${image.id}/analysis/${analysisId}`, controller.signal);
+    request.then((result) => { if (!controller.signal.aborted) setAnalysis(result); })
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(errorText(cause)); });
     return () => controller.abort();
-  }, [api, image.id, revision]);
+  }, [api, image.id, analysisId, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -84,11 +89,15 @@ export function ServerImageAnalysis({ image, onClose }: { image: ImageRecord; on
     if (!api.write) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const result = await api.write<{ status: string; reason?: string }>(
+      const result = await api.write<{ id?: number; status: string; reason?: string; error_code?: string }>(
         `/images/${image.id}/analysis`, "POST",
         { red_band: redBand, nir_band: nirBand, threshold },
       );
-      setNotice(result.status === "unsupported" ? `Анализ невозможен: ${result.reason ?? "неподдерживаемый снимок"}` : "Анализ запущен.");
+      setAnalysis(null); setZoneId(null); setFragment("");
+      setAnalysisId(result.id ?? 0);
+      setNotice(result.status === "unsupported"
+        ? `Анализ невозможен: ${result.reason ?? result.error_code ?? "неподдерживаемый снимок"}`
+        : result.status === "completed" ? "Открыт сохранённый анализ." : "Анализ запущен.");
       setRevision((value) => value + 1);
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
@@ -123,6 +132,7 @@ export function ServerImageAnalysis({ image, onClose }: { image: ImageRecord; on
     {!analysis && <p>Для снимка пока нет анализа.</p>}
     {analysis && <>
       <p>Анализ №{analysis.id}: {analysis.status}{analysis.error_code ? ` · ${analysis.error_code}` : ""}</p>
+      <p>Параметры результата: RED {analysis.red_band}, NIR {analysis.nir_band}, порог NDVI {analysis.threshold}.</p>
       {analysis.metrics && <p>Средний NDVI: {analysis.metrics.mean_ndvi ?? "—"}; пригодных пикселей: {analysis.metrics.valid_fraction ?? "—"}; ниже порога: {analysis.metrics.low_pixels}.</p>}
       {preview && <img src={preview} alt="Тепловая карта NDVI" className="features-preview" />}
       {analysis.zones.length > 0 && <>
@@ -262,7 +272,9 @@ export function ServerImageComparison({ fieldId }: { fieldId?: number | null }) 
       const result = await api.write<Comparison>(`/fields/${currentField}/changes`, "POST", {
         before_image_id: pair.before_image_id, after_image_id: pair.after_image_id,
       });
-      setJob(result);
+      setJob(result.id
+        ? await api.get<Comparison>(`/fields/${currentField}/changes/${result.id}`)
+        : result);
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
   }

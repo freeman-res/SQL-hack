@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test:ui": "node scripts/check-ui.cjs",
-    "test:workflow": "node scripts/check-workflow.cjs"
+    "test:workflow": "node scripts/check-workflow.cjs",
+    "test:features": "node scripts/check-feature-regressions.cjs"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -160,6 +160,20 @@ def list_analysis(image_id:int,limit:int=Query(20,ge=1,le=100),offset:int=Query(
     return _jsonable({"items":rows,"total":total,"limit":limit,"offset":offset})
 
 
+@router.get("/images/{image_id}/analysis/{analysis_id}")
+def analysis_detail(image_id:int,analysis_id:int,user:dict=Depends(current_user)):
+    _pg()
+    with get_pool().connection() as c:
+        row=_analysis_row(c,analysis_id)
+        if row["image_id"]!=image_id:
+            _fail(404,"not_found","Анализ снимка не найден")
+        row["zones"]=[dict(z) for z in c.execute("""SELECT id,zone_code,geometry,area_ha,mean_ndvi,pixel_count,
+            source,created_at,created_by FROM agro.analysis_zones WHERE analysis_id=%s ORDER BY id LIMIT 129""",
+            (analysis_id,))]
+        row["preview_url"]=f'/api/v1/images/{image_id}/analysis/{analysis_id}/preview' if row["status"]=="completed" else None
+    return _jsonable(row)
+
+
 @router.get("/images/{image_id}/analysis/{analysis_id}/preview")
 def analysis_preview(image_id:int,analysis_id:int,user:dict=Depends(current_user)):
     _pg()
@@ -278,7 +292,10 @@ def image_pairs(field_id:int,limit:int=Query(50,ge=1,le=100),offset:int=Query(0,
     with get_pool().connection() as c:
         if not c.execute("SELECT 1 FROM agro.fields WHERE id=%s",(field_id,)).fetchone():
             _fail(404,"not_found","Поле не найдено")
-        rows=c.execute("""SELECT b.image_id AS before_image_id,a.image_id AS after_image_id,
+        rows=c.execute("""WITH latest AS (
+            SELECT DISTINCT ON (image_id) * FROM agro.image_analysis
+            WHERE status='completed' ORDER BY image_id,finished_at DESC,id DESC
+        ) SELECT b.image_id AS before_image_id,a.image_id AS after_image_id,
             b.id AS before_analysis_id,a.id AS after_analysis_id,
             bi.captured_at AS before_at,ai.captured_at AS after_at,
             CASE WHEN bp.geometry IS NULL OR ap.geometry IS NULL THEN 'geometry_missing'
@@ -286,7 +303,7 @@ def image_pairs(field_id:int,limit:int=Query(50,ge=1,le=100),offset:int=Query(0,
                       (b.metrics->'calibration')-0<>(a.metrics->'calibration')-0
                       THEN 'different_bands_or_calibration'
                  ELSE NULL END AS reason
-            FROM agro.image_analysis b JOIN agro.image_analysis a ON b.field_id=a.field_id AND b.id<>a.id
+            FROM latest b JOIN latest a ON b.field_id=a.field_id AND b.id<>a.id
             JOIN agro.image_records bi ON bi.id=b.image_id JOIN agro.image_records ai ON ai.id=a.image_id
             JOIN agro.flights bf ON bf.id=bi.flight_id JOIN agro.flights af ON af.id=ai.flight_id
             LEFT JOIN agro.image_footprints bp ON bp.image_id=b.image_id
@@ -294,8 +311,11 @@ def image_pairs(field_id:int,limit:int=Query(50,ge=1,le=100),offset:int=Query(0,
             WHERE b.field_id=%s AND b.status='completed' AND a.status='completed'
               AND bf.status='completed' AND af.status='completed' AND bi.captured_at<ai.captured_at
               AND bi.captured_at::date<>ai.captured_at::date
-            ORDER BY bi.captured_at DESC,ai.captured_at DESC LIMIT %s OFFSET %s""",(field_id,limit,offset)).fetchall()
-        total=c.execute("""SELECT count(*) AS n FROM agro.image_analysis b JOIN agro.image_analysis a
+            ORDER BY bi.captured_at DESC,ai.captured_at DESC,bi.id,ai.id LIMIT %s OFFSET %s""",(field_id,limit,offset)).fetchall()
+        total=c.execute("""WITH latest AS (
+            SELECT DISTINCT ON (image_id) * FROM agro.image_analysis
+            WHERE status='completed' ORDER BY image_id,finished_at DESC,id DESC
+        ) SELECT count(*) AS n FROM latest b JOIN latest a
             ON b.field_id=a.field_id AND b.id<>a.id
             JOIN agro.image_records bi ON bi.id=b.image_id JOIN agro.image_records ai ON ai.id=a.image_id
             JOIN agro.flights bf ON bf.id=bi.flight_id JOIN agro.flights af ON af.id=ai.flight_id
