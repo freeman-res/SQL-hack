@@ -5,6 +5,8 @@ import type { ImageRecord, PaginatedResponse, Row } from "../api/types";
 import type { Geometry, MapFeature } from "../api/featureTypes";
 import { imageFileName } from "../api/flightImages";
 import FeatureMap from "../components/FeatureMap";
+import BoundaryEditor from "../components/BoundaryEditor";
+import ResultHistory from "../components/ResultHistory";
 import FieldSearch from "../components/FieldSearch";
 import "../components/Features.css";
 
@@ -19,6 +21,7 @@ type AnalysisZone = {
   mean_ndvi: number | null;
 };
 type AnalysisRow = {
+  created_at?: string; author?: string | null; algorithm_version?: string;
   id: number;
   status: string;
   error_code: string | null;
@@ -129,9 +132,14 @@ export function ServerImageAnalysis({ image, onClose }: { image: ImageRecord; on
       <label>Порог NDVI <input type="number" min="-1" max="1" step="0.001" value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} required /></label>
       <button type="submit" disabled={busy || redBand === nirBand}>Запустить анализ</button>
     </form>}
-    {!analysis && <p>Для снимка пока нет анализа.</p>}
+    <ResultHistory<AnalysisRow> key={image.id} url={`/images/${image.id}/analysis`} title="История анализов"
+      disabled={busy} selected={analysis?.id ?? null} revision={revision}
+      describe={row => `RED ${row.red_band}, NIR ${row.nir_band}, порог ${row.threshold} · ${row.algorithm_version ?? "—"}`}
+      onSelect={id => { setAnalysis(null); setAnalysisId(id); setZoneId(null); setFragment(""); setNotice(""); setError(""); setRevision(v => v + 1); }} />
+    {!analysis && <p>Выберите сохранённый результат или запустите анализ.</p>}
     {analysis && <>
       <p>Анализ №{analysis.id}: {analysis.status}{analysis.error_code ? ` · ${analysis.error_code}` : ""}</p>
+      <p>Алгоритм: {analysis.algorithm_version ?? "—"} · автор: {analysis.author ?? "—"} · {analysis.created_at ?? ""}</p>
       <p>Параметры результата: RED {analysis.red_band}, NIR {analysis.nir_band}, порог NDVI {analysis.threshold}.</p>
       {analysis.metrics && <p>Средний NDVI: {analysis.metrics.mean_ndvi ?? "—"}; пригодных пикселей: {analysis.metrics.valid_fraction ?? "—"}; ниже порога: {analysis.metrics.low_pixels}.</p>}
       {preview && <img src={preview} alt="Тепловая карта NDVI" className="features-preview" />}
@@ -163,33 +171,18 @@ export function ServerFieldMap({ fieldId }: { fieldId: number | null }) {
   const [data, setData] = useState<FieldMapResponse | null>(null);
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
-  const [geometry, setGeometry] = useState("");
-  const [source, setSource] = useState("");
+  const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (fieldId === null) { return; }
     const controller = new AbortController();
     api.get<FieldMapResponse>(`/fields/${fieldId}/map?limit=100&offset=${offset}`, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) { setData(result); setGeometry(result.boundary ? JSON.stringify(result.boundary.geometry, null, 2) : ""); setSource(result.boundary?.source ?? ""); } })
+      .then((result) => { if (!controller.signal.aborted) { setData(result); } })
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(errorText(cause)); });
     return () => controller.abort();
   }, [api, fieldId, offset, revision]);
-
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    if (!api.write || fieldId === null) return;
-    setError(""); setBusy(true);
-    try {
-      const parsed: unknown = JSON.parse(geometry);
-      if (!parsed || typeof parsed !== "object" || !("type" in parsed) || parsed.type !== "Polygon") throw new Error("Укажите GeoJSON Polygon в WGS 84.");
-      await api.write(`/fields/${fieldId}/boundary`, "PUT", { geometry: parsed, source });
-      setRevision((value) => value + 1);
-    } catch (cause) { setError(errorText(cause)); }
-    finally { setBusy(false); }
-  }
 
   const features: MapFeature[] = data ? [
     ...(data.boundary ? [{ id: "boundary", layer: "boundary", title: "Граница поля", color: "#306b54", geometry: data.boundary.geometry, date: null, areaHa: null, ndvi: null, links: [] }] : []),
@@ -214,18 +207,20 @@ export function ServerFieldMap({ fieldId }: { fieldId: number | null }) {
         <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 100))}>Назад</button>
         <button type="button" disabled={offset + 100 >= data.total} onClick={() => setOffset(offset + 100)}>Далее</button>
       </>}
-      {canWrite && <form onSubmit={save} className="features-form">
-        <h3>Граница поля</h3>
-        <label>Источник <input value={source} maxLength={255} required onChange={(e) => setSource(e.target.value)} /></label>
-        <label>GeoJSON Polygon <textarea value={geometry} required onChange={(e) => setGeometry(e.target.value)} rows={8} /></label>
-        <button type="submit" disabled={busy}>Сохранить границу</button>
-      </form>}
+      {canWrite && data && !editing && <button type="button" onClick={() => setEditing(true)}>Редактировать границу на карте</button>}
+      {canWrite && data && editing && <BoundaryEditor fieldId={fieldId} boundary={data.boundary?.geometry ?? null}
+        source={data.boundary?.source ?? ""} features={features}
+        onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); setRevision(v => v + 1); }} />}
+
     </>}
   </section>;
 }
 
 type ImagePair = { before_image_id: number; after_image_id: number; before_at: string; after_at: string; reason: string | null };
-type Comparison = { id: number; status: string; reason: string | null; metrics: {
+type ComparisonParameters = { image_id: number; analysis_id: number; red_band: number; nir_band: number; threshold: number };
+type Comparison = { created_at?: string; author?: string | null; algorithm_version?: string;
+  before_parameters?: ComparisonParameters; after_parameters?: ComparisonParameters; id: number; status: string; reason: string | null; metrics: {
+  min_overlap?: number; min_valid_pixels?: number; change_threshold?: number;
   overlap_fraction: number; mean_before: number; mean_after: number; delta_ndvi: number;
   improved_area_ha: number | null; worsened_area_ha: number | null;
   zones: { zone_code: string; geometry: Geometry | null; area_ha: number | null }[];
@@ -240,6 +235,8 @@ export function ServerImageComparison({ fieldId }: { fieldId?: number | null }) 
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState("");
   const [job, setJob] = useState<Comparison | null>(null);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [jobId, setJobId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -251,6 +248,15 @@ export function ServerImageComparison({ fieldId }: { fieldId?: number | null }) 
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(errorText(cause)); });
     return () => controller.abort();
   }, [api, currentField, offset]);
+
+  useEffect(() => {
+    if (currentField === null || jobId === null) return;
+    const controller = new AbortController();
+    api.get<Comparison>(`/fields/${currentField}/changes/${jobId}`, controller.signal)
+      .then(value => { if (!controller.signal.aborted) { setJob(value); setError(""); } })
+      .catch(cause => { if (!controller.signal.aborted) setError(errorText(cause)); });
+    return () => controller.abort();
+  }, [api, currentField, jobId, historyRevision]);
 
   useEffect(() => {
     if (!job || currentField === null || !["queued", "processing"].includes(job.status)) return;
@@ -267,14 +273,14 @@ export function ServerImageComparison({ fieldId }: { fieldId?: number | null }) 
 
   async function start() {
     if (!api.write || !pair || currentField === null) return;
-    setBusy(true); setError(""); setJob(null);
+    setBusy(true); setError(""); setJob(null); setJobId(null);
     try {
       const result = await api.write<Comparison>(`/fields/${currentField}/changes`, "POST", {
         before_image_id: pair.before_image_id, after_image_id: pair.after_image_id,
       });
-      setJob(result.id
-        ? await api.get<Comparison>(`/fields/${currentField}/changes/${result.id}`)
-        : result);
+      setJobId(result.id ?? null);
+      setJob(result);
+      setHistoryRevision(v => v + 1);
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
   }
@@ -286,12 +292,12 @@ export function ServerImageComparison({ fieldId }: { fieldId?: number | null }) 
 
   return <section className="features">
     <h2>Сравнение снимков</h2>
-    {fieldId === undefined && <FieldSearch value={localField} onChange={(value) => { setLocalField(value); setOffset(0); setPairs(null); setJob(null); }} label="Поле" />}
+    {fieldId === undefined && <FieldSearch value={localField} onChange={(value) => { setLocalField(value); setOffset(0); setPairs(null); setJob(null); setJobId(null); }} label="Поле" />}
     {error && <p role="alert">{error}</p>}
     {currentField === null ? <p>Выберите поле для сравнения.</p> : <>
       {pairs && <>
         <p>Пар снимков: {pairs.total}</p>
-        {pairs.items.length > 0 && <label>Пара <select value={pair ? `${pair.before_image_id}:${pair.after_image_id}` : ""} onChange={(e) => { setSelected(e.target.value); setJob(null); }}>
+        {pairs.items.length > 0 && <label>Пара <select value={pair ? `${pair.before_image_id}:${pair.after_image_id}` : ""} onChange={(e) => { setSelected(e.target.value); setJob(null); setJobId(null); }}>
           {pairs.items.map((item) => <option key={`${item.before_image_id}:${item.after_image_id}`} value={`${item.before_image_id}:${item.after_image_id}`}>
             Снимки №{item.before_image_id} → №{item.after_image_id} · {item.before_at} → {item.after_at}{item.reason ? ` · ${item.reason}` : ""}
           </option>)}
@@ -300,10 +306,20 @@ export function ServerImageComparison({ fieldId }: { fieldId?: number | null }) 
         <button type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>Назад</button>
         <button type="button" disabled={offset + 50 >= pairs.total} onClick={() => setOffset(offset + 50)}>Далее</button>
       </>}
+      <ResultHistory<Comparison> key={currentField} url={`/fields/${currentField}/changes`} title="История сравнений"
+        disabled={busy} selected={job?.id ?? null} revision={`${historyRevision}:${job?.id ?? ""}:${job?.status ?? ""}`}
+        describe={row => `Снимки ${row.before_parameters?.image_id ?? "—"} → ${row.after_parameters?.image_id ?? "—"} · ${row.algorithm_version ?? "—"}`}
+        onSelect={id => { setJob(null); setJobId(id); setError(""); setHistoryRevision(v => v + 1); }} />
       {job && <section className="features-panel">
         <h3>Сравнение {job.id ? `№${job.id}` : ""}: {job.status}</h3>
+        <p>Алгоритм: {job.algorithm_version ?? "—"} · автор: {job.author ?? "—"} · {job.created_at ?? ""}</p>
+        {(["before_parameters", "after_parameters"] as const).map((key, index) => {
+          const p = job[key];
+          return p ? <p key={key}>{index ? "После" : "До"}: снимок №{p.image_id}, анализ №{p.analysis_id}; RED {p.red_band}, NIR {p.nir_band}, порог NDVI {p.threshold}.</p> : null;
+        })}
         {job.reason && <p>{job.reason}</p>}
         {job.metrics && <>
+          <p>Параметры сравнения: перекрытие ≥ {job.metrics.min_overlap ?? "—"}; пригодных пикселей ≥ {job.metrics.min_valid_pixels ?? "—"}; порог изменения {job.metrics.change_threshold ?? "—"}.</p>
           <p>NDVI до: {job.metrics.mean_before}; после: {job.metrics.mean_after}; изменение: {job.metrics.delta_ndvi}.</p>
           <p>Перекрытие: {Math.round(job.metrics.overlap_fraction * 100)}%. Улучшилось: {job.metrics.improved_area_ha ?? "—"} га; ухудшилось: {job.metrics.worsened_area_ha ?? "—"} га.</p>
           {zones.length > 0 && <FeatureMap features={zones} selected={null} onSelect={() => {}} />}
@@ -380,7 +396,9 @@ export function ServerTaskVerification({ task }: { task: Row }) {
   const [history, setHistory] = useState<PaginatedResponse<Verification> | null>(null);
   const [kind, setKind] = useState<"observation" | "inspection">("observation");
   const [sourceId, setSourceId] = useState("");
-  const [sources, setSources] = useState<PaginatedResponse<Row> | null>(null);
+  const [sources, setSources] = useState<PaginatedResponse<{ id: number; label: string; evidence_at: string }> | null>(null);
+  const [comparisons, setComparisons] = useState<PaginatedResponse<Comparison> | null>(null);
+  const [comparisonOffset, setComparisonOffset] = useState(0);
   const [sourceOffset, setSourceOffset] = useState(0);
   const [comparisonId, setComparisonId] = useState("");
   const [outcome, setOutcome] = useState("improved");
@@ -398,18 +416,30 @@ export function ServerTaskVerification({ task }: { task: Row }) {
   }, [api, task.id, revision]);
 
   useEffect(() => {
-    if (typeof task.field_id !== "number") return;
+    if (!canWrite) return;
     const controller = new AbortController();
-    const resource = kind === "observation" ? "observations" : "inspections";
-    api.get<PaginatedResponse<Row>>(`/${resource}?field_id=${task.field_id}&limit=100&offset=${sourceOffset}`, controller.signal)
+    api.get<PaginatedResponse<{ id: number; label: string; evidence_at: string }>>(`/tasks/${task.id}/verification-sources?kind=${kind}&limit=20&offset=${sourceOffset}`, controller.signal)
       .then((value) => { if (!controller.signal.aborted) setSources(value); })
       .catch((cause: unknown) => { if (!controller.signal.aborted) setError(errorText(cause)); });
     return () => controller.abort();
-  }, [api, task.field_id, kind, sourceOffset, revision]);
+  }, [api, task.id, canWrite, kind, sourceOffset, revision]);
+
+  useEffect(() => {
+    if (!canWrite || !sourceId) return;
+    const controller = new AbortController();
+    api.get<PaginatedResponse<Comparison>>(`/tasks/${task.id}/verification-comparisons?kind=${kind}&source_id=${sourceId}&limit=20&offset=${comparisonOffset}`, controller.signal)
+      .then(value => { if (!controller.signal.aborted) setComparisons(value); })
+      .catch(cause => { if (!controller.signal.aborted) setError(errorText(cause)); });
+    return () => controller.abort();
+  }, [api, task.id, canWrite, kind, sourceId, comparisonOffset]);
+
+  function selectSource(value: string) {
+    setSourceId(value); setComparisonId(""); setComparisons(null); setComparisonOffset(0); setError("");
+  }
 
   async function verify(event: FormEvent) {
     event.preventDefault();
-    if (!api.write) return;
+    if (!api.write || !sourceId) return;
     setBusy(true); setError("");
     try {
       await api.write(`/tasks/${task.id}/verifications`, "POST", {
@@ -417,7 +447,7 @@ export function ServerTaskVerification({ task }: { task: Row }) {
         inspection_id: kind === "inspection" ? Number(sourceId) : null,
         comparison_id: comparisonId ? Number(comparisonId) : null, note: note || null,
       });
-      setSourceId(""); setComparisonId(""); setNote(""); setRevision((value) => value + 1);
+      selectSource(""); setNote(""); setRevision((value) => value + 1);
     } catch (cause) { setError(errorText(cause)); }
     finally { setBusy(false); }
   }
@@ -427,25 +457,36 @@ export function ServerTaskVerification({ task }: { task: Row }) {
     {error && <p role="alert">{error}</p>}
     {canWrite && <form onSubmit={verify} className="features-form">
       <p>Укажите наблюдение или наземный обход того же поля после завершения мероприятия.</p>
-      <label>Источник <select value={kind} onChange={(e) => { setKind(e.target.value as "observation" | "inspection"); setSourceOffset(0); setSourceId(""); setSources(null); }}>
+      <label>Источник <select aria-label="Источник" disabled={busy} value={kind} onChange={(e) => { setKind(e.target.value as "observation" | "inspection"); setSourceOffset(0); selectSource(""); setSources(null); }}>
         <option value="observation">Наблюдение</option><option value="inspection">Наземный обход</option>
       </select></label>
-      {sources && <label>Записи поля <select value={sources.items.some((item) => String(item.id) === sourceId) ? sourceId : ""} onChange={(e) => setSourceId(e.target.value)}>
-        <option value="">Выберите запись</option>
-        {sources.items.map((item) => <option key={item.id} value={item.id}>№{item.id} · {String(item.inspected_on ?? item.fragment_code ?? "")}</option>)}
-      </select></label>}
-      {sources && sources.total > 100 && <div>
-        <button type="button" disabled={sourceOffset === 0} onClick={() => setSourceOffset(Math.max(0, sourceOffset - 100))}>Предыдущие записи</button>
-        <button type="button" disabled={sourceOffset + 100 >= sources.total} onClick={() => setSourceOffset(sourceOffset + 100)}>Следующие записи</button>
-      </div>}
-      <label>Номер источника <input type="number" min="1" step="1" value={sourceId} required onChange={(e) => setSourceId(e.target.value)} /></label>
+      {!sources && <p>Загрузка подходящих записей…</p>}
+      {sources && <>
+        <label>Подходящее доказательство <select aria-label="Подходящее доказательство" required disabled={busy} value={sourceId} onChange={e => selectSource(e.target.value)}>
+          <option value="">Выберите запись</option>
+          {sources.items.map(item => <option key={item.id} value={item.id}>№{item.id} · {item.label} · {item.evidence_at}</option>)}
+        </select></label>
+        {!sources.total && <p>Подходящих записей пока нет. Нужен новый снимок после закрытия или обход со следующего дня.</p>}
+        <button type="button" disabled={!sourceOffset || busy} onClick={() => { setSourceOffset(Math.max(0,sourceOffset-20)); selectSource(""); setSources(null); }}>Предыдущие доказательства</button>
+        <button type="button" disabled={sourceOffset+20>=sources.total || busy} onClick={() => { setSourceOffset(sourceOffset+20); selectSource(""); setSources(null); }}>Следующие доказательства</button>
+      </>}
       <label>Результат <select value={outcome} onChange={(e) => setOutcome(e.target.value)}>
         <option value="improved">Улучшилось</option><option value="unchanged">Без изменений</option>
         <option value="worse">Ухудшилось</option><option value="inconclusive">Недостаточно данных</option>
       </select></label>
-      <label>Номер сравнения снимков (необязательно) <input type="number" min="1" step="1" value={comparisonId} onChange={(e) => setComparisonId(e.target.value)} /></label>
+      {sourceId && <>
+        <label>Сравнение для доказательства (необязательно) <select aria-label="Сравнение для доказательства (необязательно)" value={comparisonId} disabled={busy || !comparisons} onChange={e => setComparisonId(e.target.value)}>
+          <option value="">Без сравнения</option>
+          {comparisons?.items.map(item => <option key={item.id} value={item.id}>№{item.id} · снимки {item.before_parameters?.image_id} → {item.after_parameters?.image_id} · {item.created_at}</option>)}
+        </select></label>
+        {comparisons && !comparisons.total && <p>Совместимых завершённых сравнений нет.</p>}
+        {comparisons && <>
+          <button type="button" disabled={!comparisonOffset || busy} onClick={() => { setComparisonOffset(Math.max(0,comparisonOffset-20)); setComparisonId(""); setComparisons(null); }}>Предыдущие сравнения</button>
+          <button type="button" disabled={comparisonOffset+20>=comparisons.total || busy} onClick={() => { setComparisonOffset(comparisonOffset+20); setComparisonId(""); setComparisons(null); }}>Следующие сравнения</button>
+        </>}
+      </>}
       <label>Комментарий <textarea maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <button type="submit" disabled={busy}>Сохранить проверку</button>
+      <button type="submit" disabled={busy || !sourceId}>Сохранить проверку</button>
     </form>}
     <h4>История проверок</h4>
     {history && <ul>{history.items.map((item) => <li key={item.id}>

@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from typing import Literal
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Query
@@ -88,7 +89,7 @@ class VerificationRequest(BaseModel):
 
 
 def _analysis_row(c, analysis_id):
-    row=c.execute("SELECT * FROM agro.image_analysis WHERE id=%s",(analysis_id,)).fetchone()
+    row=c.execute("SELECT a.*,u.login AS author FROM agro.image_analysis a LEFT JOIN agro.users u ON u.id=a.requested_by WHERE a.id=%s",(analysis_id,)).fetchone()
     if row is None:
         _fail(404,"not_found","Анализ не найден")
     return row
@@ -150,7 +151,7 @@ def list_analysis(image_id:int,limit:int=Query(20,ge=1,le=100),offset:int=Query(
         if not c.execute("SELECT 1 FROM agro.image_records WHERE id=%s",(image_id,)).fetchone():
             _fail(404,"not_found","Снимок не найден")
         total=c.execute("SELECT count(*) AS n FROM agro.image_analysis WHERE image_id=%s",(image_id,)).fetchone()["n"]
-        rows=c.execute("SELECT * FROM agro.image_analysis WHERE image_id=%s ORDER BY id DESC LIMIT %s OFFSET %s",
+        rows=c.execute("SELECT a.*,u.login AS author FROM agro.image_analysis a LEFT JOIN agro.users u ON u.id=a.requested_by WHERE image_id=%s ORDER BY a.id DESC LIMIT %s OFFSET %s",
                        (image_id,limit,offset)).fetchall()
         for row in rows:
             row["zones"]=[dict(z) for z in c.execute("""SELECT id,zone_code,geometry,area_ha,mean_ndvi,pixel_count,
@@ -376,11 +377,35 @@ def request_changes(field_id:int,payload:ComparisonRequest,background:Background
     return row
 
 
+COMPARISON_SELECT = """SELECT cmp.*,u.login AS author,
+    jsonb_build_object('image_id',b.image_id,'analysis_id',b.id,'red_band',b.red_band,
+      'nir_band',b.nir_band,'threshold',b.threshold) AS before_parameters,
+    jsonb_build_object('image_id',a.image_id,'analysis_id',a.id,'red_band',a.red_band,
+      'nir_band',a.nir_band,'threshold',a.threshold) AS after_parameters
+    FROM agro.image_comparisons cmp
+    JOIN agro.image_analysis b ON b.id=cmp.before_analysis_id
+    JOIN agro.image_analysis a ON a.id=cmp.after_analysis_id
+    LEFT JOIN agro.users u ON u.id=cmp.requested_by """
+
+
+@router.get("/fields/{field_id}/changes")
+def comparison_history(field_id:int,limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0),
+                       user:dict=Depends(current_user)):
+    _pg()
+    with get_pool().connection() as c:
+        if not c.execute("SELECT 1 FROM agro.fields WHERE id=%s",(field_id,)).fetchone():
+            _fail(404,"not_found","Поле не найдено")
+        total=c.execute("SELECT count(*) AS n FROM agro.image_comparisons WHERE field_id=%s",(field_id,)).fetchone()["n"]
+        rows=c.execute(COMPARISON_SELECT+" WHERE cmp.field_id=%s ORDER BY cmp.id DESC LIMIT %s OFFSET %s",
+                       (field_id,limit,offset)).fetchall()
+    return _jsonable({"items":rows,"total":total,"limit":limit,"offset":offset})
+
+
 @router.get("/fields/{field_id}/changes/{comparison_id}")
 def changes(field_id:int,comparison_id:int,user:dict=Depends(current_user)):
     _pg()
     with get_pool().connection() as c:
-        row=c.execute("SELECT * FROM agro.image_comparisons WHERE id=%s AND field_id=%s",(comparison_id,field_id)).fetchone()
+        row=c.execute(COMPARISON_SELECT+" WHERE cmp.id=%s AND cmp.field_id=%s",(comparison_id,field_id)).fetchone()
     if row is None: _fail(404,"not_found","Сравнение не найдено")
     return _jsonable(row)
 
@@ -405,6 +430,64 @@ def task_suggestion(issue_id:int,user:dict=Depends(allow("agronomist"))):
                 "action":preferred["action"] if preferred else "Проверить участок и определить мероприятие",
                 "priority":"high" if issue["type"]=="water_stress" else "normal",
                 "evidence_ids":[issue_id],"requires_confirmation":True}}
+
+
+# Keep candidate dates aligned with check_verification() in migration 008.
+EVIDENCE_SELECT = """WITH task AS (
+    SELECT * FROM agro.action_tasks WHERE id=%s AND status='closed'
+), evidence AS (
+    SELECT o.id,'observation'::text AS kind,i.captured_at AS evidence_at,
+           o.fragment_code AS label,o.image_id
+    FROM task t JOIN agro.flights f ON f.field_id=t.field_id
+    JOIN agro.image_records i ON i.flight_id=f.id JOIN agro.observations o ON o.image_id=i.id
+    WHERE (t.closed_at IS NOT NULL AND i.captured_at>t.closed_at)
+       OR (t.closed_at IS NULL AND (i.captured_at AT TIME ZONE 'UTC')::date>t.closed_on)
+    UNION ALL
+    SELECT g.id,'inspection',g.inspected_on::timestamp AT TIME ZONE 'UTC',
+           'Наземный обход',NULL::bigint
+    FROM task t JOIN agro.ground_inspections g ON g.field_id=t.field_id
+    WHERE g.inspected_on>COALESCE((t.closed_at AT TIME ZONE 'UTC')::date,t.closed_on)
+) """
+
+
+def _closed_task(c,task_id):
+    row=c.execute("SELECT field_id,status FROM agro.action_tasks WHERE id=%s",(task_id,)).fetchone()
+    if row is None: _fail(404,"not_found","Поручение не найдено")
+    if row["status"]!="closed": _fail(409,"conflict","Сначала завершите поручение")
+    return row
+
+
+@router.get("/tasks/{task_id}/verification-sources")
+def verification_sources(task_id:int,kind:Literal["observation","inspection"],
+                         limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0),
+                         user:dict=Depends(allow("agronomist"))):
+    _pg()
+    with get_pool().connection() as c:
+        _closed_task(c,task_id)
+        total=c.execute(EVIDENCE_SELECT+"SELECT count(*) AS n FROM evidence WHERE kind=%s",(task_id,kind)).fetchone()["n"]
+        rows=c.execute(EVIDENCE_SELECT+"SELECT * FROM evidence WHERE kind=%s ORDER BY evidence_at DESC,id DESC LIMIT %s OFFSET %s",
+                       (task_id,kind,limit,offset)).fetchall()
+    return _jsonable({"items":rows,"total":total,"limit":limit,"offset":offset})
+
+
+@router.get("/tasks/{task_id}/verification-comparisons")
+def verification_comparisons(task_id:int,kind:Literal["observation","inspection"],source_id:int=Query(gt=0),
+                            limit:int=Query(20,ge=1,le=100),offset:int=Query(0,ge=0),
+                            user:dict=Depends(allow("agronomist"))):
+    _pg()
+    with get_pool().connection() as c:
+        task=_closed_task(c,task_id)
+        proof=c.execute(EVIDENCE_SELECT+"SELECT * FROM evidence WHERE kind=%s AND id=%s",
+                        (task_id,kind,source_id)).fetchone()
+        if proof is None: _fail(422,"validation_error","Источник не подходит для проверки этого поручения")
+        where=""" WHERE cmp.field_id=%s AND cmp.status='completed' AND
+            ((%s='observation' AND a.image_id=%s) OR
+             (%s='inspection' AND (SELECT (captured_at AT TIME ZONE 'UTC')::date
+                FROM agro.image_records WHERE id=a.image_id)<=%s::date)) """
+        args=(task["field_id"],kind,proof["image_id"],kind,proof["evidence_at"].astimezone(timezone.utc).date())
+        total=c.execute("SELECT count(*) AS n FROM ("+COMPARISON_SELECT+where+") candidates",args).fetchone()["n"]
+        rows=c.execute(COMPARISON_SELECT+where+" ORDER BY cmp.id DESC LIMIT %s OFFSET %s",(*args,limit,offset)).fetchall()
+    return _jsonable({"items":rows,"total":total,"limit":limit,"offset":offset})
 
 
 @router.post("/tasks/{task_id}/verifications",status_code=201)

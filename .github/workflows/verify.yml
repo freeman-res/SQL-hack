@@ -69,4 +69,5 @@ jobs:
       - run: npm run build
       - run: npm run lint
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:features
+      - name: Browser history, evidence and boundary regressions
+        run: npm run test:features

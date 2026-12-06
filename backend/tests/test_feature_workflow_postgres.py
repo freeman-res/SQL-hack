@@ -182,6 +182,7 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
             "issue_ids":[issue_id],"action":"Осмотреть участок","priority":"high",
             "due_date":(datetime.now(timezone.utc).date()+timedelta(days=2)).isoformat()}),201)
         assert check(client.get(f"/api/v1/issues/{issue_id}/task-suggestion",headers=agronomist))["active_task_id"]==task["id"]
+        assert client.get(f'/api/v1/tasks/{task["id"]}/verification-sources?kind=observation',headers=agronomist).status_code==409
         check(client.patch(f'/api/v1/tasks/{task["id"]}/status',headers=agronomist,json={"status":"in_progress"}))
         check(client.patch(f'/api/v1/tasks/{task["id"]}/status',headers=agronomist,json={"status":"closed","result":"Осмотрено"}))
         assert check(client.get(f"/api/v1/issues?observation_id={obs1['id']}",headers=agronomist))["items"][0]["status"]=="open"
@@ -204,6 +205,23 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
             json={"before_image_id":first["id"],"after_image_id":second["id"]}))["id"]==comparison["id"]
         assert client.post(f'/api/v1/tasks/{task["id"]}/verifications',headers=operator,
             json={"observation_id":obs2["id"],"outcome":"improved"}).status_code==403
+        history=check(client.get(f"/api/v1/fields/{field_id}/changes?limit=1",headers=operator))
+        assert history["total"]==1 and history["items"][0]["id"]==comparison["id"]
+        assert history["items"][0]["before_parameters"]["threshold"]==.45
+        assert history["items"][0]["author"]==ag_login
+        assert check(client.get(f"/api/v1/fields/{field_id}/changes?limit=1&offset=1",headers=operator))["items"]==[]
+        analysis_history=check(client.get(f'/api/v1/images/{first["id"]}/analysis?limit=1&offset=1',headers=operator))
+        assert analysis_history["items"][0]["status"]=="unsupported"
+        assert analysis_history["items"][0]["author"]==op_login
+        sources_url=f'/api/v1/tasks/{task["id"]}/verification-sources?kind=observation'
+        candidates=check(client.get(sources_url,headers=agronomist))
+        assert [row["id"] for row in candidates["items"]]==[obs2["id"]]
+        assert client.get(sources_url,headers=operator).status_code==403
+        assert check(client.get(sources_url+'&limit=1&offset=1',headers=agronomist))["items"]==[]
+        choices_url=f'/api/v1/tasks/{task["id"]}/verification-comparisons?kind=observation&source_id='
+        choices=check(client.get(choices_url+str(obs2["id"]),headers=agronomist))
+        assert [row["id"] for row in choices["items"]]==[comparison["id"]]
+        assert client.get(choices_url+str(obs1["id"]),headers=agronomist).status_code==422
         proof=check(client.post(f'/api/v1/tasks/{task["id"]}/verifications',headers=agronomist,
             json={"observation_id":obs2["id"],"comparison_id":comparison["id"],"outcome":"improved"}),201)
         assert proof["evidence_at"] and check(client.get(f'/api/v1/tasks/{task["id"]}/verifications',headers=agronomist))["total"]==1
@@ -213,6 +231,14 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
         inspection=check(client.post('/api/v1/inspections',headers=agronomist,json={
             "field_id":field_id,"inspected_on":(datetime.now(timezone.utc).date()+timedelta(days=1)).isoformat(),
             "agronomist_name":agronomist_name,"assessment":"Повторный наземный осмотр"}),201)
+        same_day=check(client.post('/api/v1/inspections',headers=agronomist,json={
+            "field_id":field_id,"inspected_on":datetime.now(timezone.utc).date().isoformat(),
+            "agronomist_name":agronomist_name,"assessment":"Осмотр в день закрытия"}),201)
+        candidates=check(client.get(f'/api/v1/tasks/{task["id"]}/verification-sources?kind=inspection',headers=agronomist))
+        assert [row["id"] for row in candidates["items"]]==[inspection["id"]]
+        choices=check(client.get(f'/api/v1/tasks/{task["id"]}/verification-comparisons?kind=inspection&source_id={inspection["id"]}',headers=agronomist))
+        assert choices["items"][0]["id"]==comparison["id"]
+        assert client.get(f'/api/v1/tasks/{task["id"]}/verification-comparisons?kind=inspection&source_id={same_day["id"]}',headers=agronomist).status_code==422
         check(client.post(f'/api/v1/tasks/{task["id"]}/verifications',headers=agronomist,
             json={"inspection_id":inspection["id"],"outcome":"inconclusive"}),201)
         assert check(client.get(f'/api/v1/tasks/{task["id"]}/verifications',headers=agronomist))["total"]==2
@@ -221,6 +247,13 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
                 JOIN agro.flights f ON f.id=i.flight_id WHERE f.field_id<>%s LIMIT 1""",(field_id,)).fetchone()[0]
         assert client.post(f'/api/v1/tasks/{task["id"]}/verifications',headers=agronomist,
             json={"observation_id":foreign,"outcome":"improved"}).status_code==409
+        assert client.get(f'/api/v1/tasks/{task["id"]}/verification-comparisons?kind=observation&source_id={foreign}',headers=agronomist).status_code==422
+        # Imported closures have only a date: candidates must start on the next UTC day.
+        with psycopg.connect(admin) as c:
+            legacy_id,closed_on=c.execute("SELECT id,closed_on FROM agro.action_tasks WHERE status='closed' AND closed_at IS NULL AND field_id=%s LIMIT 1",(field_id,)).fetchone()
+        for kind in ("observation","inspection"):
+            page=check(client.get(f'/api/v1/tasks/{legacy_id}/verification-sources?kind={kind}&limit=100',headers=agronomist))
+            assert all(datetime.fromisoformat(row["evidence_at"].replace('Z','+00:00')).astimezone(timezone.utc).date()>closed_on for row in page["items"])
         field_map=check(client.get(f"/api/v1/fields/{field_id}/map",headers=operator))
         assert field_map["boundary"]["source"]=="survey"
         all_items=[]
