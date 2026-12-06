@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 from typing import Literal
 from datetime import datetime, timezone
 
@@ -56,7 +55,7 @@ class AnalysisRequest(BaseModel):
 
 class BoundaryRequest(BaseModel):
     geometry: dict
-    source: str = Field(min_length=1,max_length=255)
+    source: NonBlank = Field(max_length=255)
 
 
 class ZoneConfirmation(BaseModel):
@@ -117,9 +116,14 @@ def request_analysis(image_id:int,payload:AnalysisRequest,background:BackgroundT
         if not image["sha256"]:
             return {"status":"unsupported","reason":"managed_upload_missing","image_id":image_id}
         existing=c.execute("""SELECT id,status,error_code FROM agro.image_analysis
-            WHERE image_id=%s AND sha256=%s AND algorithm_version=%s AND parameters_hash=%s""",
+            WHERE image_id=%s AND sha256=%s AND algorithm_version=%s AND parameters_hash=%s FOR UPDATE""",
             (image_id,image["sha256"],VERSION,digest)).fetchone()
         if existing:
+            if existing["status"]=="failed":
+                c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(user["uid"]),))
+                existing=c.execute("""UPDATE agro.image_analysis SET status='queued',error_code=NULL,
+                    started_at=NULL,finished_at=NULL,preview_path=NULL
+                    WHERE id=%s AND status='failed' RETURNING id,status,error_code""",(existing["id"],)).fetchone()
             if existing["status"]=="queued":
                 background.add_task(run_analysis,existing["id"])
             return _jsonable(existing|{"image_id":image_id})
@@ -223,19 +227,26 @@ def confirm_zone(payload:ZoneConfirmation,user:dict=Depends(allow("operator"))):
 
 
 def _boundary(geo):
+    if not isinstance(geo,dict):
+        _fail(422,"validation_error","Нужен GeoJSON Polygon")
     if "crs" in geo:
         _fail(422,"validation_error","Граница должна быть GeoJSON WGS 84 без отдельного CRS")
     if geo.get("type")!="Polygon" or not isinstance(geo.get("coordinates"),list):
         _fail(422,"validation_error","Нужен GeoJSON Polygon")
     rings=geo["coordinates"]
-    if len(rings)>32 or not rings or any(len(ring)<4 or len(ring)>5000 for ring in rings):
+    if not 1<=len(rings)<=32:
         _fail(422,"validation_error","Некорректная сложность контура")
     for ring in rings:
+        if not isinstance(ring,list) or not 4<=len(ring)<=5000:
+            _fail(422,"validation_error","Кольцо должно содержать от 4 до 5000 точек")
+        for pt in ring:
+            # Bounds also reject NaN/infinity; exact types exclude bool coordinates.
+            if (not isinstance(pt,list) or len(pt)!=2 or
+                not all(type(v) in (int,float) for v in pt) or
+                not (-180<=pt[0]<=180 and -90<=pt[1]<=90)):
+                _fail(422,"validation_error","Недопустимые координаты WGS 84")
         if ring[0]!=ring[-1]:
             _fail(422,"validation_error","Контур должен быть замкнут")
-        for pt in ring:
-            if len(pt)!=2 or not all(isinstance(v,(int,float)) and math.isfinite(v) for v in pt) or not (-180<=pt[0]<=180 and -90<=pt[1]<=90):
-                _fail(422,"validation_error","Недопустимые координаты WGS 84")
     geom=shape(geo)
     if not isinstance(geom,Polygon) or not geom.is_valid or geom.is_empty or geom.area==0:
         _fail(422,"validation_error","Контур пересекает себя или не имеет площади")
@@ -363,9 +374,14 @@ def request_changes(field_id:int,payload:ComparisonRequest,background:Background
         if before["field_id"]!=field_id or after["field_id"]!=field_id or pair["before_status"]!="completed" or pair["after_status"]!="completed" or pair["before_at"].date()>=pair["after_at"].date():
             return {"status":"not_comparable","reason":"flight_or_dates_incompatible"}
         existing=c.execute("""SELECT id,status,reason FROM agro.image_comparisons WHERE before_analysis_id=%s
-            AND after_analysis_id=%s AND algorithm_version=%s AND parameters_hash=%s""",
+            AND after_analysis_id=%s AND algorithm_version=%s AND parameters_hash=%s FOR UPDATE""",
             (before["id"],after["id"],VERSION,digest)).fetchone()
         if existing:
+            if existing["status"]=="failed":
+                c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(user["uid"]),))
+                existing=c.execute("""UPDATE agro.image_comparisons SET status='queued',reason=NULL,
+                    finished_at=NULL WHERE id=%s AND status='failed' RETURNING id,status,reason""",
+                    (existing["id"],)).fetchone()
             if existing["status"]=="queued": background.add_task(run_comparison,existing["id"])
             return _jsonable(existing)
         c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(user["uid"]),))

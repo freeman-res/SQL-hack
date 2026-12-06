@@ -262,6 +262,62 @@ def test_full_postgres_feature_workflow(tmp_path,monkeypatch):
         assert any(item["kind"]=="observation" and item["geometry"] for item in all_items)
         assert any(item["kind"]=="image" and item["geometry_source"]=="geotiff_transform"
                    and item["geometry_author_id"]==op for item in all_items)
+        # A temporary processing failure is retriable; concurrent retries claim one execution.
+        import app.analysis_jobs as jobs
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier, Lock
+        import time
+        url=f'/api/v1/images/{first["id"]}/analysis'
+        params={"red_band":1,"nir_band":2,"threshold":.55}
+        def temporary_failure(*args,**kwargs):
+            raise OSError("temporary preview failure in isolated test")
+        with monkeypatch.context() as patch:
+            patch.setattr(jobs,"_preview",temporary_failure)
+            failed=check(client.post(url,headers=operator,json=params))
+        detail_url=f'/api/v1/images/{first["id"]}/analysis/{failed["id"]}'
+        assert check(client.get(detail_url,headers=operator))["status"]=="failed"
+        assert client.post(url,headers=agronomist,json=params).status_code==403
+        calls=[]
+        lock=Lock()
+        preview=jobs._preview
+        def counted_preview(*args,**kwargs):
+            with lock: calls.append(args[1])
+            time.sleep(.1)
+            return preview(*args,**kwargs)
+        barrier=Barrier(2)
+        def retry():
+            barrier.wait(timeout=10)
+            return check(client.post(url,headers=operator,json=params))
+        with monkeypatch.context() as patch:
+            patch.setattr(jobs,"_preview",counted_preview)
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                retried=list(executor.map(lambda _:retry(),range(2)))
+        assert all(row["id"]==failed["id"] for row in retried)
+        assert calls==[failed["id"]]
+        repaired=check(client.get(detail_url,headers=operator))
+        assert repaired["status"]=="completed" and repaired["error_code"] is None
+        assert repaired["preview_url"] and repaired["zones"]
+        assert check(client.post(url,headers=operator,json=params))["id"]==failed["id"]
+        assert check(client.post(f'/api/v1/images/{png["id"]}/analysis',headers=operator,
+            json={"red_band":1,"nir_band":2,"threshold":.35}))["status"]=="unsupported"
+        # Comparison uses the latest completed source analysis, so this is a new pair of analyses.
+        compare_url=f'/api/v1/fields/{field_id}/changes'
+        compare_params={"before_image_id":first["id"],"after_image_id":second["id"]}
+        with monkeypatch.context() as patch:
+            patch.setattr(jobs,"compare",temporary_failure)
+            failed_cmp=check(client.post(compare_url,headers=agronomist,json=compare_params))
+        compare_detail=f'{compare_url}/{failed_cmp["id"]}'
+        assert check(client.get(compare_detail,headers=agronomist))["status"]=="failed"
+        assert client.post(compare_url,headers=operator,json=compare_params).status_code==403
+        retried_cmp=check(client.post(compare_url,headers=agronomist,json=compare_params))
+        assert retried_cmp["id"]==failed_cmp["id"] and retried_cmp["status"]=="queued"
+        repaired_cmp=check(client.get(compare_detail,headers=agronomist))
+        assert repaired_cmp["status"]=="completed" and repaired_cmp["reason"] is None
+        # Already completed results and confirmed observations remain intact.
+        assert check(client.get(f'/api/v1/fields/{field_id}/changes/{comparison["id"]}',headers=agronomist))["status"]=="completed"
+        with psycopg.connect(admin) as c:
+            assert c.execute("SELECT 1 FROM agro.observations WHERE id=%s AND zone_id=%s",(obs1["id"],obs1["zone_id"])).fetchone()
+            assert c.execute("SELECT 1 FROM agro.audit_log WHERE object_table='image_analysis' AND object_id=%s AND actor_id=%s",(failed["id"],op)).fetchone()
         with psycopg.connect(admin) as c:
             original=c.execute("SELECT sha256 FROM agro.image_records WHERE id=%s",(first["id"],)).fetchone()[0]
             stuck=c.execute("""INSERT INTO agro.image_analysis(image_id,field_id,sha256,algorithm_version,
