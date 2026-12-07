@@ -1,0 +1,29 @@
+BEGIN
+ pg_advisory_xact_lock 
+-----------------------
+ 
+(1 row)
+
+DO
+CREATE SCHEMA
+psql:/tmp/database/bootstrap.sql:9: NOTICE:  schema "agro" already exists, skipping
+CREATE SCHEMA
+psql:/tmp/database/bootstrap.sql:10: NOTICE:  schema "staging" already exists, skipping
+CREATE SCHEMA
+psql:/tmp/database/bootstrap.sql:11: NOTICE:  schema "agro_meta" already exists, skipping
+REVOKE
+SET
+psql:/tmp/database/install.sql:7: NOTICE:  relation "migrations" already exists, skipping
+CREATE TABLE
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+DO
+COMMIT

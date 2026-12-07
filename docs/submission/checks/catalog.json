@@ -1,0 +1,8 @@
+{
+  "postgres": "19.0 (Debian 19.0-2.pgdg13+1)",
+  "tables": {
+    "agro": 26,
+    "staging": 1
+  },
+  "foreign_keys": 51
+}

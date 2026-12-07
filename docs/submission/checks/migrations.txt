@@ -1,0 +1,11 @@
+Applied schema/001_tables.sql
+Applied schema/002_rules.sql
+Applied schema/003_operations.sql
+Applied schema/004_indexes.sql
+Applied schema/005_api_integration.sql
+Applied schema/006_image_delete.sql
+Applied schema/007_image_upload_metadata.sql
+Applied schema/008_analysis_workflow.sql
+Applied schema/009_geo_provenance_audit.sql
+Applied views/001_context.sql
+Applied roles/001_grants.sql

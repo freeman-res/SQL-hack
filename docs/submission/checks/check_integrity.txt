@@ -1,0 +1,51 @@
+SET
+       check_name       | violations 
+------------------------+------------
+ duplicate_image_path   |          0
+ orphan_image           |          0
+ orphan_observation     |          0
+ task_wrong_field       |          0
+ inspection_wrong_field |          0
+ cancelled_with_images  |          0
+(6 rows)
+
+    entity    | count 
+--------------+-------
+ flights      |   252
+ images       |   960
+ observations |  1920
+ tasks        |   410
+ inspections  |   216
+(5 rows)
+
+  status   | count 
+-----------+-------
+ cancelled |    12
+ completed |   240
+(2 rows)
+
+   status    | count 
+-------------+-------
+ assigned    |   125
+ cancelled   |    20
+ closed      |   176
+ in_progress |    89
+(4 rows)
+
+ quality | count 
+---------+-------
+ cloudy  |   139
+ retake  |    72
+ usable  |  1709
+(3 rows)
+
+  min   |  max  | missing_ndvi 
+--------+-------+--------------
+ -0.064 | 0.928 |            0
+(1 row)
+
+ inspections_without_flight 
+----------------------------
+                         97
+(1 row)
+

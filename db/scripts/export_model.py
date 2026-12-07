@@ -35,7 +35,7 @@ def export(dsn=None):
     with psycopg.connect(dsn if dsn is not None else os.environ.get('DATABASE_URL','')) as c:
         tables=c.execute("SELECT table_schema,table_name FROM information_schema.tables WHERE table_schema IN ('agro','staging') AND table_type='BASE TABLE' ORDER BY table_schema,table_name").fetchall()
         dot=['digraph ER {','graph [rankdir=LR, bgcolor="#f7faf9", pad=0.4, nodesep=0.6, ranksep=1.6, overlap=false, splines=polyline, label="AgroDrone • физическая модель PostgreSQL\\nPK / FK / UQ (participation); NN = NOT NULL; 1 / 0..1 у родителя, 0..N у потомка", labelloc=t, fontsize=20];','node [shape=plain, fontname="DejaVu Sans"];','edge [fontname="DejaVu Sans", fontsize=9, color="#54756a", arrowsize=0.6];']
-        md=['# Словарь данных','', 'Сформирован из работающей схемы PostgreSQL. Схемы `agro` — бизнес-данные, `staging` — исходные строки.', '', 'Общие правила: внутренние ID — identity; FK — ON DELETE RESTRICT; timestamps — timestamptz, даты — date. Внешние коды и пути не заменяются внутренними ID в источнике.', '']
+        md=['# Словарь данных','', 'Сформирован из работающей схемы PostgreSQL. Схемы `agro` — бизнес-данные, `staging` — исходные строки.', '', 'Общие правила: суррогатные ID — identity; составные ключи и общие PK/FK указаны отдельно; правила удаления — в определениях ограничений; timestamps — timestamptz, даты — date. Внешние коды и пути не заменяются внутренними ID в источнике.', '']
         for schema,table in tables:
             columns=c.execute("SELECT a.attname,format_type(a.atttypid,a.atttypmod),a.attnotnull,pg_get_expr(d.adbin,d.adrelid),a.attidentity FROM pg_attribute a JOIN pg_class t ON t.oid=a.attrelid JOIN pg_namespace n ON n.oid=t.relnamespace LEFT JOIN pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum WHERE n.nspname=%s AND t.relname=%s AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum",(schema,table)).fetchall()
             cons=c.execute("SELECT conname,contype,pg_get_constraintdef(oid),conkey FROM pg_constraint WHERE conrelid=%s::regclass ORDER BY contype,conname",(f'{schema}.{table}',)).fetchall()
@@ -54,21 +54,32 @@ def export(dsn=None):
             md.extend(['','Ограничения:',''])
             md.extend(f'- `{name}`: `{definition}`.' for name,_,definition,_ in cons)
             md.append('')
-        unique_child=set(c.execute("""SELECT n.nspname,t.relname,a.attname FROM pg_constraint co
-            JOIN pg_class t ON t.oid=co.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace
-            JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=co.conkey[1]
-            WHERE co.contype IN ('p','u') AND cardinality(co.conkey)=1""").fetchall())
-        fks=c.execute("""SELECT cn.nspname,ct.relname,ca.attname,pn.nspname,pt.relname,pa.attname,ca.attnotnull
+        # Treat composite foreign keys as a single relationship. A child is
+        # unique only when an entire unique key is contained in the FK columns.
+        unique_keys=c.execute("""SELECT n.nspname,t.relname,
+            ARRAY(SELECT a.attname FROM unnest(co.conkey) WITH ORDINALITY k(num,ord)
+              JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.num ORDER BY k.ord)
+            FROM pg_constraint co JOIN pg_class t ON t.oid=co.conrelid
+            JOIN pg_namespace n ON n.oid=t.relnamespace WHERE co.contype IN ('p','u')""").fetchall()
+        fks=c.execute("""SELECT cn.nspname,ct.relname,pn.nspname,pt.relname,co.conname,
+            ARRAY(SELECT a.attname FROM unnest(co.conkey) WITH ORDINALITY k(num,ord)
+              JOIN pg_attribute a ON a.attrelid=ct.oid AND a.attnum=k.num ORDER BY k.ord),
+            ARRAY(SELECT a.attname FROM unnest(co.confkey) WITH ORDINALITY k(num,ord)
+              JOIN pg_attribute a ON a.attrelid=pt.oid AND a.attnum=k.num ORDER BY k.ord),
+            (SELECT bool_and(a.attnotnull) FROM unnest(co.conkey) k(num)
+              JOIN pg_attribute a ON a.attrelid=ct.oid AND a.attnum=k.num)
             FROM pg_constraint co JOIN pg_class ct ON ct.oid=co.conrelid
             JOIN pg_namespace cn ON cn.oid=ct.relnamespace JOIN pg_class pt ON pt.oid=co.confrelid
             JOIN pg_namespace pn ON pn.oid=pt.relnamespace
-            JOIN pg_attribute ca ON ca.attrelid=ct.oid AND ca.attnum=co.conkey[1]
-            JOIN pg_attribute pa ON pa.attrelid=pt.oid AND pa.attnum=co.confkey[1]
             WHERE co.contype='f' AND cn.nspname IN ('agro','staging')
-            ORDER BY ct.relname,ca.attname""").fetchall()
-        for cs,ct,cc,ps,pt,pc,nn in fks:
-            childmax='0..1' if (cs,ct,cc) in unique_child else '0..N'
-            dot.append(f'{cs}_{ct}:{cc}_out:e -> {ps}_{pt}:{pc}_in:w [taillabel="{childmax}",headlabel="{"1" if nn else "0..1"}", labeldistance=3, tooltip="{ct}.{cc} → {pt}.{pc}"];')
+            ORDER BY cn.nspname,ct.relname,co.conname""").fetchall()
+        for cs,ct,ps,pt,name,child_cols,parent_cols,nn in fks:
+            unique=any(us==cs and ut==ct and set(cols)<=set(child_cols)
+                       for us,ut,cols in unique_keys)
+            childmax='0..1' if unique else '0..N'
+            relation=f"{ct}.({', '.join(child_cols)}) → {pt}.({', '.join(parent_cols)})"
+            label=f', label="({", ".join(child_cols)}) → ({", ".join(parent_cols)})"' if len(child_cols)>1 else ''
+            dot.append(f'{cs}_{ct}:{child_cols[0]}_out:e -> {ps}_{pt}:{parent_cols[0]}_in:w [taillabel="{childmax}",headlabel="{"1" if nn else "0..1"}", labeldistance=3, tooltip="{relation}"{label}];')
         dot.append('}')
         (ROOT/'docs/er_diagram.dot').write_text('\n'.join(dot)+'\n',encoding='utf-8')
         (ROOT/'docs/data_dictionary.md').write_text('\n'.join(md)+'\n',encoding='utf-8')

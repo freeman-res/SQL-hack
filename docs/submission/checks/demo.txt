@@ -1,0 +1,35 @@
+BEGIN
+SET
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+ task_id | field_id |  status  |  due_date  |          created_at           |     code     |      action       | priority | closed_on | result | created_by | assignee_id | field_code |         field_name          | author_name  | issue_ids 
+---------+----------+----------+------------+-------------------------------+--------------+-------------------+----------+-----------+--------+------------+-------------+------------+-----------------------------+--------------+-----------
+     411 |        1 | assigned | 2026-12-10 | 2026-12-07 09:27:45.518655+00 | APP-00000001 | Проверить участок | high     |           |        |          7 |             | П-08       | Поле 08, центральный контур | SQL demo 671 | {1}
+(1 row)
+
+ set_task_status 
+-----------------
+ 
+(1 row)
+
+ set_task_status 
+-----------------
+ 
+(1 row)
+
+ old_status  | new_status  | event_kind | actor_id |          changed_at           
+-------------+-------------+------------+----------+-------------------------------
+             | assigned    | created    |        1 | 2026-12-07 09:27:45.522062+00
+ assigned    | in_progress | transition |        1 | 2026-12-07 09:27:45.525592+00
+ in_progress | closed      | transition |        1 | 2026-12-07 09:27:45.526493+00
+(3 rows)
+
+ status 
+--------
+ open
+(1 row)
+
+INSERT 0 1
+DELETE 1
+ROLLBACK
