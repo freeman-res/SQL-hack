@@ -53,4 +53,14 @@ SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/009_geo_
 \ir schema/009_geo_provenance_audit.sql
 INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/009_geo_provenance_audit.sql','60baaf2f51ec1dde60a5afaf61a709b25bccc49a005706781d73d0760a3fadf4');
 \endif
+DO $$ BEGIN
+ IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/010_sql_actor_and_verification_updates.sql' AND checksum<>'078a8f0cae91a8e937818aa605ae3da30f66b5194306713b0e92244ac3696ba8') THEN
+  RAISE EXCEPTION 'Applied SQL security migration has changed';
+ END IF;
+END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/010_sql_actor_and_verification_updates.sql') AS apply_sql_security \gset
+\if :apply_sql_security
+\ir schema/010_sql_actor_and_verification_updates.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/010_sql_actor_and_verification_updates.sql','078a8f0cae91a8e937818aa605ae3da30f66b5194306713b0e92244ac3696ba8');
+\endif
 COMMIT;

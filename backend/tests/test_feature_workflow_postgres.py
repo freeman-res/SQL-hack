@@ -27,18 +27,20 @@ from test_raster_analysis import make_raster
 
 
 @pytest.mark.skipif(not os.getenv("UPGRADE_ADMIN_URL"),reason="needs disposable PostgreSQL _test upgrade database")
-def test_upgrade_from_007_preserves_source_data():
+@pytest.mark.parametrize("baseline", [7, 9])
+def test_upgrade_from_previous_schema_preserves_source_data(baseline):
     admin=os.environ["UPGRADE_ADMIN_URL"]
     if not conninfo_to_dict(admin)["dbname"].endswith("_test"):
         raise RuntimeError("Refusing non-test database")
     root=PROJECT/"db"/"database"
     with psycopg.connect(admin) as c:
+        c.execute("DROP SCHEMA IF EXISTS staging, agro, agro_meta CASCADE")
         c.execute((root/"bootstrap.sql").read_text(encoding="utf-8"))
         c.execute("SET LOCAL ROLE agro_owner")
         c.execute("CREATE TABLE agro_meta.migrations (name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())")
         for folder in ("schema","views","roles"):
             for path in sorted((root/folder).glob("*.sql")):
-                if folder=="schema" and path.name>"007_image_upload_metadata.sql":
+                if folder=="schema" and int(path.name.split("_", 1)[0]) > baseline:
                     continue
                 source=path.read_text(encoding="utf-8")
                 c.execute(source)
@@ -56,7 +58,7 @@ def test_upgrade_from_007_preserves_source_data():
         assert [c.execute(f"SELECT count(*) FROM agro.{table}").fetchone()[0]
                 for table in ("flights","observations","action_tasks","ground_inspections")] == before
         assert c.execute("SELECT count(*) FROM agro.observations WHERE confirmed_by IS NOT NULL").fetchone()[0]==0
-        assert c.execute("SELECT count(*) FROM agro_meta.migrations WHERE name LIKE 'schema/00%.sql'").fetchone()[0]==9
+        assert c.execute("SELECT count(*) FROM agro_meta.migrations WHERE name LIKE 'schema/%.sql'").fetchone()[0]==len(list((root/'schema').glob('*.sql')))
 
 
 @pytest.mark.skipif(not os.getenv("FEATURE_ADMIN_URL"),reason="needs disposable PostgreSQL _test database")

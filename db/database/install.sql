@@ -59,6 +59,12 @@ SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/009_geo_
 \ir schema/009_geo_provenance_audit.sql
 INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/009_geo_provenance_audit.sql','60baaf2f51ec1dde60a5afaf61a709b25bccc49a005706781d73d0760a3fadf4');
 \endif
+DO $$ BEGIN IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/010_sql_actor_and_verification_updates.sql' AND checksum<>'078a8f0cae91a8e937818aa605ae3da30f66b5194306713b0e92244ac3696ba8') THEN RAISE EXCEPTION 'Applied migration changed: schema/010_sql_actor_and_verification_updates.sql'; END IF; END $$;
+SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='schema/010_sql_actor_and_verification_updates.sql') AS apply_migration \gset
+\if :apply_migration
+\ir schema/010_sql_actor_and_verification_updates.sql
+INSERT INTO agro_meta.migrations(name,checksum) VALUES('schema/010_sql_actor_and_verification_updates.sql','078a8f0cae91a8e937818aa605ae3da30f66b5194306713b0e92244ac3696ba8');
+\endif
 DO $$ BEGIN IF EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='views/001_context.sql' AND checksum<>'0071c0ec673b338765715e7888333323b5af0268c086b83b34005472abc1eddd') THEN RAISE EXCEPTION 'Applied migration changed: views/001_context.sql'; END IF; END $$;
 SELECT NOT EXISTS(SELECT 1 FROM agro_meta.migrations WHERE name='views/001_context.sql') AS apply_migration \gset
 \if :apply_migration

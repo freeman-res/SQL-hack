@@ -321,4 +321,89 @@ class DatabaseTests(unittest.TestCase):
         self.fails('23505','''INSERT INTO image_records(flight_id,file_path,captured_at)
              VALUES(%s,%s,now())''',(flight,f'uploads/{flight}/{digest}.png'))
 
+    def test_42_verification_update_rechecks_evidence(self):
+        self.c.execute("SELECT set_task_status(%s,%s,'in_progress')",(self.actor,self.task))
+        self.c.execute("SELECT set_task_status(%s,%s,'closed','done')",(self.actor,self.task))
+        agr=self.c.execute('SELECT agronomist_id FROM users WHERE id=%s',(self.actor,)).fetchone()[0]
+        def inspection(code,field,days):
+            return self.c.execute("INSERT INTO ground_inspections(code,field_id,agronomist_id,inspected_on) VALUES(%s,%s,%s,(now() AT TIME ZONE 'UTC')::date+%s) RETURNING id",(code,field,agr,days)).fetchone()[0]
+        good=inspection('proof-good',self.field,1)
+        other=inspection('proof-other',self.other,1)
+        early=inspection('proof-early',self.field,0)
+        self.c.execute('SET LOCAL ROLE agro_admin')
+        proof=self.c.execute("INSERT INTO agro.task_verifications(task_id,inspection_id,outcome,author_id,evidence_at) VALUES(%s,%s,'improved',%s,now()) RETURNING id",(self.task,good,self.actor)).fetchone()[0]
+        original=self.c.execute('SELECT evidence_at FROM agro.task_verifications WHERE id=%s',(proof,)).fetchone()[0]
+        for invalid in [other,early]:
+            self.fails('23514','UPDATE agro.task_verifications SET inspection_id=%s WHERE id=%s',(invalid,proof))
+        self.fails('23514',"UPDATE agro.task_verifications SET task_id=(SELECT id FROM agro.action_tasks WHERE id<>%s AND status<>'closed' LIMIT 1) WHERE id=%s",(self.task,proof))
+        self.fails('23514','UPDATE agro.task_verifications SET inspection_id=NULL,observation_id=(SELECT min(id) FROM agro.observations) WHERE id=%s',(proof,))
+        self.fails('23514','UPDATE agro.task_verifications SET comparison_id=999999 WHERE id=%s',(proof,))
+        self.c.execute("UPDATE agro.task_verifications SET note='checked',evidence_at='2000-01-01' WHERE id=%s",(proof,))
+        self.assertEqual(self.c.execute('SELECT evidence_at FROM agro.task_verifications WHERE id=%s',(proof,)).fetchone()[0],original)
+        self.assertEqual(self.c.execute("SELECT count(*) FROM agro.audit_log WHERE object_table='task_verifications' AND object_id=%s AND operation='UPDATE'",(proof,)).fetchone()[0],1)
+
+
+class SecurityLoginTests(unittest.TestCase):
+    """Use actual LOGIN connections: SET ROLE on a superuser is not sufficient."""
+    @classmethod
+    def setUpClass(cls):
+        cls.dsn=os.environ['TEST_DATABASE_URL']
+        if not conninfo_to_dict(cls.dsn)['dbname'].endswith('_test'):
+            raise RuntimeError('Refusing non-test database')
+        suffix=secrets.token_hex(4)
+        cls.names=['direct_'+suffix,'other_'+suffix,'unbound_'+suffix,'service_'+suffix]
+        cls.password=secrets.token_urlsafe(24)
+        cls.actors=[]
+        with psycopg.connect(cls.dsn) as c:
+            for i,name in enumerate(cls.names):
+                c.execute(sql.SQL('CREATE ROLE {} LOGIN PASSWORD {}').format(sql.Identifier(name),sql.Literal(cls.password)))
+                c.execute(sql.SQL('GRANT {} TO {}').format(sql.Identifier('agro_admin' if i==3 else 'agro_agronomist'),sql.Identifier(name)))
+                if i<2:
+                    agr=c.execute('INSERT INTO agro.agronomists(full_name) VALUES(%s) RETURNING id',(name,)).fetchone()[0]
+                    actor=c.execute('INSERT INTO agro.users(login,password_hash,agronomist_id) VALUES(%s,%s,%s) RETURNING id',(name,'test-not-used',agr)).fetchone()[0]
+                    c.execute("INSERT INTO agro.user_roles SELECT %s,id FROM agro.roles WHERE code='agronomist'",(actor,))
+                    cls.actors.append(actor)
+            cls.field,cls.issue=c.execute('SELECT field_id,oi.id FROM agro.observation_issues oi JOIN agro.v_observation_context v ON v.observation_id=oi.observation_id ORDER BY oi.id LIMIT 1').fetchone()
+
+    @classmethod
+    def tearDownClass(cls):
+        with psycopg.connect(cls.dsn) as c:
+            for name in cls.names:
+                c.execute(sql.SQL('DROP ROLE {}').format(sql.Identifier(name)))
+
+    def connect(self,index):
+        return psycopg.connect(make_conninfo(self.dsn,user=self.names[index],password=self.password))
+
+    def denied(self,c,query,args):
+        with self.assertRaises(psycopg.Error) as caught:
+            with c.transaction(): c.execute(query,args)
+        self.assertEqual(caught.exception.sqlstate,'42501')
+
+    def test_direct_login_cannot_impersonate(self):
+        with self.connect(0) as c:
+            own,other=self.actors
+            c.execute('SET LOCAL ROLE agro_agronomist')
+            c.execute("SELECT set_config('agro.actor_id',%s,true)",(str(other),))
+            create="SELECT agro.create_task(%s,%s,ARRAY[%s]::bigint[],'SQL check','normal',CURRENT_DATE+1)"
+            self.denied(c,create,(other,self.field,self.issue))
+            task=c.execute(create,(own,self.field,self.issue)).fetchone()[0]
+            self.denied(c,"SELECT agro.set_task_status(%s,%s,'in_progress')",(other,task))
+            self.denied(c,'SELECT agro.resolve_issue(%s,%s)',(other,self.issue))
+            c.execute("SELECT agro.set_task_status(%s,%s,'in_progress')",(own,task))
+            self.assertEqual(c.execute('SELECT DISTINCT actor_id FROM agro.task_status_history WHERE task_id=%s',(task,)).fetchall(),[(own,)])
+            c.rollback()
+
+    def test_unbound_login_fails_closed(self):
+        with self.connect(2) as c:
+            self.denied(c,"SELECT agro.create_task(%s,%s,ARRAY[%s]::bigint[],'SQL check','normal',CURRENT_DATE+1)",(self.actors[0],self.field,self.issue))
+
+    def test_trusted_service_can_route_active_actor(self):
+        with self.connect(3) as c:
+            actor=self.actors[1]
+            task=c.execute("SELECT agro.create_task(%s,%s,ARRAY[%s]::bigint[],'API check','normal',CURRENT_DATE+1)",(actor,self.field,self.issue)).fetchone()[0]
+            self.assertEqual(c.execute('SELECT actor_id FROM agro.task_status_history WHERE task_id=%s',(task,)).fetchone()[0],actor)
+            c.execute('UPDATE agro.users SET active=false WHERE id=%s',(actor,))
+            self.denied(c,"SELECT agro.set_task_status(%s,%s,'in_progress')",(actor,task))
+            c.rollback()
+
 if __name__=='__main__': unittest.main(verbosity=2)
