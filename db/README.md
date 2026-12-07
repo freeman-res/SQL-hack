@@ -1,6 +1,6 @@
 # AgroDrone — часть №2: PostgreSQL и ETL
 
-Миграции `schema/008_analysis_workflow.sql` и `schema/009_geo_provenance_audit.sql` добавляют границы полей, геопривязку снимков, версии анализа NDVI, зоны, сравнения и фактические проверки поручений. Исходные CSV и миграции `001–007` остаются прежними. [Словарь данных](docs/data_dictionary.md), [полная ER-схема](docs/er_diagram.dot) и [контракт новых маршрутов](../docs/API_ANALYSIS_MAP_WORKFLOW.md) соответствуют расширенной схеме. Обновление существующей установки: `python scripts/migrate.py` или `psql -v ON_ERROR_STOP=1 -f database/upgrade_api.sql` с административным подключением.
+Миграции `schema/008_analysis_workflow.sql` и `schema/009_geo_provenance_audit.sql` добавляют границы полей, геопривязку снимков, версии анализа NDVI, зоны, сравнения и фактические проверки поручений. Миграция `schema/010_sql_actor_and_verification_updates.sql` привязывает автора SQL-операции к прямому подключению агронома и проверяет обновления подтверждений. Исходные CSV и миграции `001–009` остаются прежними. [Словарь данных](docs/data_dictionary.md), [полная ER-схема](docs/er_diagram.dot) и [контракт новых маршрутов](../docs/API_ANALYSIS_MAP_WORKFLOW.md) соответствуют расширенной схеме. Обновление существующей установки: `python scripts/migrate.py` или `psql -v ON_ERROR_STOP=1 -f database/upgrade_api.sql` с административным подключением.
 
 Реализация задания Димы: схема PostgreSQL (Compose/CI — 17.7, проверка сдачи — 19), миграции, ETL, роли, ограничения, история, аудит, представления, ER, тесты и инструкции.
 

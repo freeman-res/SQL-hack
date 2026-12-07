@@ -15,7 +15,7 @@ npm run dev -- --host 127.0.0.1
 
 В PowerShell используйте `Copy-Item .env.example .env` и `npm.cmd`, если запуск `npm.ps1` заблокирован. Существующий `.env` не перезаписывайте. Откройте `http://127.0.0.1:5173` и войдите пользователем приложения.
 
-`VITE_API_BASE_URL` содержит адрес FastAPI с суффиксом `/api/v1`. `VITE_FEATURES_MOCK_MODE=false` использует реальные маршруты и PostgreSQL. После изменения `.env` перезапустите Vite. Для новых экранов на backend нужны миграции по `009_geo_provenance_audit.sql` включительно.
+`VITE_API_BASE_URL` содержит адрес FastAPI с суффиксом `/api/v1`. `VITE_FEATURES_MOCK_MODE=false` использует реальные маршруты и PostgreSQL. После изменения `.env` перезапустите Vite. Установите все миграции по `010_sql_actor_and_verification_updates.sql` включительно.
 
 ## Возможности
 
